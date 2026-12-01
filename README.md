@@ -1,1 +1,51 @@
 # M-Entry
+
+# M-Entry (Mobile Entry)
+
+M-Entry is a web-based event ticketing and management platform designed to simplify event organization, ticket distribution, payment processing, and entry verification.
+
+## Project Structure
+
+| Directory | Description                         |
+| --------- | ----------------------------------- |
+| `client/` | React frontend application          |
+| `server/` | FastAPI backend application         |
+| `docs/`   | Technical and project documentation |
+
+## Technology Stack
+
+### Frontend
+
+- React.js
+- JavaScript
+
+### Backend
+
+- Python
+- FastAPI
+- Pydantic
+- SQLAlchemy
+- PostgreSQL
+- Alembic
+- Redis
+- Celery
+
+### Infrastructure and Integrations
+
+- Supabase PostgreSQL
+- Resend
+- Twilio
+
+## Development
+
+The frontend and backend are maintained as separate applications within the same repository.
+
+Refer to the documentation directory for architecture decisions, requirements, diagrams, and development guidelines.
+
+## Project Status
+
+Under active development.
+
+## License
+
+See the `LICENSE` file for licensing information.
