@@ -37,6 +37,7 @@ logs/
 .idea/
 *.swp
 *.swo
+.qodo/
 
 # Operating system
 .DS_Store
