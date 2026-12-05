@@ -14,6 +14,12 @@ cp server/.env.example server/.env
 Then open `server/.env` and replace every `CHANGE_ME` value with local-only
 credentials. The local `.env` file is ignored by Git and must never be committed.
 
+Generate a strong `SECRET_KEY` with:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
 ## Where configuration is defined
 
 All backend configuration is centralized in `server/app/core/config.py`. That module
@@ -35,6 +41,68 @@ should import and use `get_settings()` instead.
 
 `DATABASE_URL` and `SECRET_KEY` have no defaults, so startup fails with a validation
 error if they are missing. `SECRET_KEY` and `DATABASE_URL` are stored as `SecretStr`.
+
+## Configuration validation
+
+Settings are instantiated when `server/app/main.py` is imported, so invalid configuration
+prevents the FastAPI application from starting. Validation errors are raised as
+`ConfigurationError` and identify the offending setting without including its value.
+
+Validation rules:
+
+- `DATABASE_URL` must be present and non-empty.
+- `DATABASE_URL` must use the exact, lowercase `postgresql+asyncpg://` scheme.
+- `DATABASE_URL` must not have leading or trailing whitespace or line breaks.
+- `DATABASE_URL` must include a host.
+- `DATABASE_URL` must include exactly one database path segment.
+- `DATABASE_URL` must not include a fragment. Query parameters, such as
+  `?sslmode=require`, are allowed.
+- `DATABASE_URL` must not include an explicitly empty port. If a port is present, it
+  must be between 1 and 65535.
+- IPv6 hosts must be enclosed in brackets, for example
+  `postgresql+asyncpg://user:password@[::1]:5432/database`.
+- `SECRET_KEY` must be present and non-empty.
+- `SECRET_KEY` must not have leading or trailing whitespace, and that whitespace does
+  not count toward the minimum length.
+- `SECRET_KEY` must be at least 32 UTF-8 bytes long after whitespace validation.
+- `APP_NAME` and `APP_VERSION` must not be empty or whitespace-only.
+- `ENVIRONMENT` must be one of `development`, `testing`, `staging`, or `production`.
+- `DEBUG` must be `false` when `ENVIRONMENT` is `staging` or `production`. It may be
+  `true` in `development` and `testing`.
+- In `production`, placeholder values are rejected for `SECRET_KEY` and for the
+  password in `DATABASE_URL`. Recognized placeholder markers include `CHANGE_ME`,
+  `CHANGE-ME`, `CHANGEME`, `REPLACE_ME`, `YOUR_SECRET_HERE`, and `PLACEHOLDER`.
+  Database usernames and database names are not scanned for placeholders.
+
+Sanitized `ConfigurationError` messages do not include submitted values. Default
+traceback formatting also does not print local variables. However, Python traceback
+objects still retain frame-local values, including raw configuration inputs. Error
+reporting or logging systems that capture local variables can therefore expose those
+values. If such a system is enabled, disable local-variable capture. For a future Sentry
+integration, set `include_local_variables=False`. Do not log raw configuration values.
+
+Common failures:
+
+- `SECRET_KEY must be at least 32 bytes long` — generate a new key with the command
+  above.
+- `SECRET_KEY must not contain leading or trailing whitespace` — remove the padding.
+- `APP_NAME must not be empty` / `APP_VERSION must not be empty` — provide non-blank
+  values.
+- `DATABASE_URL must use the postgresql+asyncpg:// scheme` — use the exact lowercase
+  scheme.
+- `DATABASE_URL must not contain leading or trailing whitespace` — remove padding or
+  line breaks.
+- `DATABASE_URL must not include an empty port` — remove the trailing colon or provide
+  a port.
+- `DATABASE_URL must include a single database name without additional path segments` —
+  remove extra path segments.
+- `DATABASE_URL must not include a fragment` — remove the `#...` fragment.
+- `DEBUG must be disabled when ENVIRONMENT is staging or production` — set
+  `DEBUG=false` or change `ENVIRONMENT`.
+- `SECRET_KEY must not use a placeholder value in production` — replace the template
+  placeholder with a real secret.
+- `DATABASE_URL must not use placeholder credentials in production` — replace the
+  placeholder database password.
 
 ## Environment file resolution
 
@@ -97,15 +165,26 @@ settings.database_url.get_secret_value()
 
 Do not log settings or return secrets in API responses. `repr(settings)` and
 `model_dump_json()` mask both fields, but avoid dumping configuration unnecessarily.
-Never place real credentials in documentation, tests, logs, or error messages.
+Sanitized validation errors do not include secret values, and default traceback output
+does not print local variables. Traceback objects still retain raw inputs in frame
+locals, so error-reporting systems that capture local variables must disable that
+behavior; for Sentry, set `include_local_variables=False`. Never place real credentials
+in documentation, tests, logs, or error messages.
 
 ## Production configuration and security
 
 - Provide configuration through the deployment platform's environment variables.
   `server/.env` is for local development only.
-- Set `DEBUG=false` and `ENVIRONMENT=production` in production. Enabling `DEBUG` exposes
-  tracebacks in responses.
-- Use a strong, generated `SECRET_KEY` and a production `DATABASE_URL`.
+- Set `ENVIRONMENT=production` and `DEBUG=false`. Enabling `DEBUG` in `staging` or
+  `production` is rejected at startup because it exposes tracebacks in responses.
+- Use a strong, generated `SECRET_KEY` of at least 32 UTF-8 bytes with no leading or
+  trailing whitespace.
+- Replace all placeholder values. Production rejects `CHANGE_ME`, `CHANGE-ME`,
+  `CHANGEME`, `REPLACE_ME`, `YOUR_SECRET_HERE`, and `PLACEHOLDER` markers in
+  `SECRET_KEY` and in the password portion of `DATABASE_URL`. Usernames and database
+  names are not scanned.
+- Use a production `DATABASE_URL` with the exact lowercase `postgresql+asyncpg://`
+  scheme, a single database name, no fragment, and no leading or trailing whitespace.
 - Never commit `server/.env` or real credentials.
 
 ## Verification
@@ -114,5 +193,8 @@ From `server/`:
 
 ```bash
 python -m unittest discover -s tests -t . -v
-python -m py_compile app/core/config.py app/main.py
+python -m py_compile app/core/config.py app/main.py tests/test_config.py tests/test_startup.py
 ```
+
+The test suite covers configuration loading, precedence, defaults, validation rules,
+secret sanitization, and application startup with valid and invalid configuration.
