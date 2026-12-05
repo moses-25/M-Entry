@@ -1,10 +1,15 @@
 
 from fastapi import FastAPI
 
+from app.core.config import get_settings
+
+settings = get_settings()
+
 app = FastAPI(
-    title="M-Entry API",
+    title=settings.app_name,
     description="Backend API for the M-Entry event ticketing platform.",
-    version="0.1.0",
+    version=settings.app_version,
+    debug=settings.debug,
 )
 
 
