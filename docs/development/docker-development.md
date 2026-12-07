@@ -1,0 +1,340 @@
+# Docker Development Environment
+
+## Purpose
+
+The Docker development environment runs the FastAPI backend and a local
+PostgreSQL database with Docker Compose. It gives every developer the same
+runtime without requiring a host Python environment or a separately installed
+PostgreSQL server.
+
+This setup covers infrastructure only. It does not add SQLAlchemy sessions,
+database models, migrations, authentication, Redis, Celery, or a
+database-aware application health check.
+
+## Prerequisites
+
+- Docker Engine with the `docker compose` plugin (Compose v2).
+- Ports `8000` and `5432` available on the host, unless you change `API_PORT`
+  or `POSTGRES_PORT` in `server/.env`.
+
+Check the installed versions:
+
+```bash
+docker --version
+docker compose version
+```
+
+## Initial environment setup
+
+From the repository root, create the local environment file from the template:
+
+```bash
+cp server/.env.example server/.env
+```
+
+Open `server/.env` and replace every `CHANGE_ME` value. Do not commit this file;
+it is ignored by Git.
+
+Important values:
+
+- `SECRET_KEY` must be at least 32 UTF-8 bytes.
+- `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB` configure the
+  PostgreSQL container. Compose uses the same values to build the API
+  container's `DATABASE_URL`.
+- `POSTGRES_PORT` is the PostgreSQL port published on the host at `127.0.0.1`.
+- `POSTGRES_CONTAINER_PORT` is the PostgreSQL port inside the container and is
+  used in the container's `DATABASE_URL`. The default is `5432`.
+- `DATABASE_URL` is the host-side URL used when running the API directly on the
+  host. It must use `127.0.0.1` and `POSTGRES_PORT`. It is not the URL used
+  inside the API container.
+
+Do not add a second Docker-specific database URL. Compose supplies the
+container's `DATABASE_URL` at runtime.
+
+`POSTGRES_PASSWORD` is inserted directly into the connection URL without URL
+encoding. It must contain only URL-unreserved characters:
+
+- uppercase letters: `A-Z`
+- lowercase letters: `a-z`
+- numbers: `0-9`
+- hyphen: `-`
+- period: `.`
+- underscore: `_`
+- tilde: `~`
+
+Do not use other special characters. Percent-encoding is not a workaround with
+the current implementation because the PostgreSQL container and the API
+connection URL must use the same actual password. If an existing password
+contains other characters, replace it with one that uses only the characters
+above and update the host-side `DATABASE_URL` to match.
+
+### Updating an existing `server/.env`
+
+Do not overwrite an existing `server/.env`. If it still contains
+`DEV_DB_USER`, `DEV_DB_PASSWORD`, or `DEV_DB_NAME`, rename those keys to
+`POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB`, or add the
+`POSTGRES_*` keys with the same credential values. Remove any obsolete
+Docker-specific database URL entry if one exists.
+
+Preserve `SECRET_KEY`, `DATABASE_URL`, and unrelated user-specific settings.
+
+## How Compose supplies `DATABASE_URL`
+
+Compose builds the API container's database URL from the PostgreSQL settings
+and the internal service address:
+
+```text
+postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:${POSTGRES_CONTAINER_PORT}/${POSTGRES_DB}
+```
+
+The API container uses `postgres` because that is the Compose service hostname,
+and `${POSTGRES_CONTAINER_PORT}` because that is the port inside the container.
+With the default setting, the address is `postgres:5432`.
+The application still has only one database setting, `DATABASE_URL`; Compose
+provides the container-specific value at runtime. The `DATABASE_URL` in
+`server/.env` remains the host-side URL for running the API outside Docker.
+
+## Generating a valid development secret key
+
+Generate a key with Python:
+
+```bash
+python -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+Copy the output into `SECRET_KEY` in `server/.env`. The generated value is
+longer than the 32-byte minimum required by the application configuration.
+
+## Starting the services
+
+Start both services in the foreground:
+
+```bash
+docker compose --env-file server/.env up --build
+```
+
+To run them in the background:
+
+```bash
+docker compose --env-file server/.env up --build -d
+```
+
+The `api` service waits for PostgreSQL to report a healthy status before it
+starts. The API is available at `http://127.0.0.1:8000`.
+
+All Compose commands in this guide use `--env-file server/.env` so Compose
+reads the same environment file from the repository root. You can omit the flag
+only if the required variables are exported in your shell.
+
+## Checking service status and health
+
+Show the services and their health status:
+
+```bash
+docker compose --env-file server/.env ps
+```
+
+Both services should eventually report `healthy`:
+
+- PostgreSQL uses `pg_isready` to verify database readiness.
+- The API uses the existing `/health` endpoint to verify that the API process
+  is responding.
+
+Check the API directly:
+
+```bash
+curl http://127.0.0.1:8000/health
+```
+
+Expected response:
+
+```json
+{"status":"healthy"}
+```
+
+The API health check confirms that the process is running. It does not prove
+that the application can connect to PostgreSQL. Database integration belongs to
+a later issue.
+
+## Viewing logs
+
+Follow API logs:
+
+```bash
+docker compose --env-file server/.env logs -f api
+```
+
+Follow PostgreSQL logs:
+
+```bash
+docker compose --env-file server/.env logs -f postgres
+```
+
+Follow both services:
+
+```bash
+docker compose --env-file server/.env logs -f
+```
+
+## Stopping services
+
+Stop and remove the containers and network while preserving the database
+volume:
+
+```bash
+docker compose --env-file server/.env down
+```
+
+The database data remains in the named volume after this command.
+
+## Rebuilding the API image
+
+Rebuild after changing `server/Dockerfile`, `server/requirements.txt`, or other
+files that are copied into the image:
+
+```bash
+docker compose --env-file server/.env up --build -d
+```
+
+To force a clean recreation of the API container:
+
+```bash
+docker compose --env-file server/.env up --build --force-recreate -d
+```
+
+Application code under `server/app` is bind-mounted for reload, so normal Python
+source changes do not require a rebuild.
+
+## Database persistence
+
+PostgreSQL data is stored in the named volume configured by
+`POSTGRES_DATA_VOLUME` in `server/.env`. The volume survives ordinary container
+removal and recreation.
+
+List the Docker volume:
+
+```bash
+docker volume ls
+```
+
+The data remains available after:
+
+```bash
+docker compose --env-file server/.env down
+docker compose --env-file server/.env up -d
+```
+
+## Deliberately resetting the database volume
+
+Warning: the following command permanently deletes the database volume and all
+data stored in it:
+
+```bash
+docker compose --env-file server/.env down -v
+```
+
+Use it only when you intentionally want a clean database. Do not run it if the
+volume contains data you need to keep.
+
+## Host versus container database addresses
+
+The same PostgreSQL server has different addresses depending on where the client
+runs:
+
+| Client location | Address | Source |
+| --- | --- | --- |
+| API container | `postgres:${POSTGRES_CONTAINER_PORT}` | Compose-built `DATABASE_URL` |
+| Host machine | `127.0.0.1:${POSTGRES_PORT}` | `DATABASE_URL` in `server/.env` |
+
+`localhost` and `127.0.0.1` inside the API container refer to the API container
+itself, not the PostgreSQL service. Compose therefore overrides the container's
+`DATABASE_URL` with a URL that uses the `postgres` service hostname.
+
+The PostgreSQL host port is published on `127.0.0.1` only. Host tools can use
+`127.0.0.1:${POSTGRES_PORT}`, but other machines cannot connect to the database
+through the host port.
+
+## Common troubleshooting
+
+### Compose reports a missing environment variable
+
+Run Compose with the environment file:
+
+```bash
+docker compose --env-file server/.env up --build
+```
+
+Confirm that `server/.env` exists and contains the variables referenced by
+`compose.yaml`.
+
+### The API exits because configuration is invalid
+
+Read the API logs:
+
+```bash
+docker compose --env-file server/.env logs api
+```
+
+Common causes:
+
+- `SECRET_KEY` is shorter than 32 bytes.
+- `SECRET_KEY` still contains a `CHANGE_ME` placeholder.
+- The Compose-built `DATABASE_URL` is malformed.
+- The database password contains characters outside the allowed URL-unreserved
+  set.
+
+Do not bypass or weaken the validation in `server/app/core/config.py`.
+
+### The API cannot reach PostgreSQL
+
+Check PostgreSQL health and logs:
+
+```bash
+docker compose --env-file server/.env ps
+docker compose --env-file server/.env logs postgres
+```
+
+### A host port is already in use
+
+Change `API_PORT` or `POSTGRES_PORT` in `server/.env`, then restart:
+
+```bash
+docker compose --env-file server/.env up -d
+```
+
+If you change `POSTGRES_PORT`, also update the port in the host-side
+`DATABASE_URL` so host tools connect to the same host port. Leave
+`POSTGRES_CONTAINER_PORT` and the container-side URL unchanged; the API still
+connects to `postgres:${POSTGRES_CONTAINER_PORT}`.
+
+For example, if host port `5432` is already in use, choose another unused host
+port for `POSTGRES_PORT` and update the host-side `DATABASE_URL` to match.
+
+### PostgreSQL is healthy but the API is not
+
+Check the API logs and verify the database address seen by the container. This
+command prints only the host and port, not the credentials:
+
+```bash
+docker compose --env-file server/.env logs api
+docker compose --env-file server/.env exec api python -c "import os; from urllib.parse import urlsplit; p = urlsplit(os.environ['DATABASE_URL']); print(f'{p.hostname}:{p.port}')"
+```
+
+With the default `POSTGRES_CONTAINER_PORT=5432`, the output should be
+`postgres:5432`.
+
+### Dependency changes are not reflected
+
+Rebuild the API image:
+
+```bash
+docker compose --env-file server/.env up --build -d
+```
+
+### The database contains stale development data
+
+Stop the services and reset the volume only if data loss is acceptable:
+
+```bash
+docker compose --env-file server/.env down -v
+```
