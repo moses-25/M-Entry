@@ -47,9 +47,15 @@ Important values:
 - `DATABASE_URL` is the host-side URL used when running the API directly on the
   host. It must use `127.0.0.1` and `POSTGRES_PORT`. It is not the URL used
   inside the API container.
+- `DATABASE_SOURCE` selects `local` or `supabase`. The default is `local`.
+- `SUPABASE_DATABASE_URL` is required only when `DATABASE_SOURCE=supabase`.
 
 Do not add a second Docker-specific database URL. Compose supplies the
 container's `DATABASE_URL` at runtime.
+
+See [Backend Environment Configuration](environment-configuration.md#database-environments)
+for Supabase connection details, direct-versus-pooler guidance, and data-safety
+notes.
 
 `POSTGRES_PASSWORD` is inserted directly into the connection URL without URL
 encoding. It must contain only URL-unreserved characters:
@@ -90,9 +96,13 @@ postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:${POSTGRES_C
 The API container uses `postgres` because that is the Compose service hostname,
 and `${POSTGRES_CONTAINER_PORT}` because that is the port inside the container.
 With the default setting, the address is `postgres:5432`.
-The application still has only one database setting, `DATABASE_URL`; Compose
-provides the container-specific value at runtime. The `DATABASE_URL` in
-`server/.env` remains the host-side URL for running the API outside Docker.
+The application still has only one active database URL; Compose provides the
+container-specific local value at runtime. The `DATABASE_URL` in `server/.env`
+remains the host-side URL for running the API outside Docker.
+
+When `DATABASE_SOURCE=supabase`, Compose still supplies this local container URL,
+but the application selects `SUPABASE_DATABASE_URL` instead. Only one source is
+active at a time.
 
 ## Generating a valid development secret key
 
