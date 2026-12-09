@@ -30,17 +30,128 @@ should import and use `get_settings()` instead.
 
 ### Settings fields
 
-| Environment variable | Field          | Required | Default        |
-| -------------------- | -------------- | -------- | -------------- |
-| `DATABASE_URL`       | `database_url` | Yes      | —              |
-| `SECRET_KEY`         | `secret_key`   | Yes      | —              |
-| `APP_NAME`           | `app_name`     | No       | `M-Entry API`  |
-| `APP_VERSION`        | `app_version`  | No       | `0.1.0`        |
-| `DEBUG`              | `debug`        | No       | `false`        |
-| `ENVIRONMENT`        | `environment`  | No       | `development`  |
+| Environment variable   | Field                    | Required              | Default        |
+| ---------------------- | ------------------------ | --------------------- | -------------- |
+| `DATABASE_SOURCE`      | `database_source`        | No                    | `local`        |
+| `DATABASE_URL`         | `database_url`           | Yes when `local`      | —              |
+| `SUPABASE_DATABASE_URL` | `supabase_database_url` | Yes when `supabase`   | —              |
+| `SECRET_KEY`           | `secret_key`             | Yes                   | —              |
+| `APP_NAME`             | `app_name`               | No                    | `M-Entry API`  |
+| `APP_VERSION`          | `app_version`            | No                    | `0.1.0`        |
+| `DEBUG`                | `debug`                  | No                    | `false`        |
+| `ENVIRONMENT`          | `environment`            | No                    | `development`  |
 
-`DATABASE_URL` and `SECRET_KEY` have no defaults, so startup fails with a validation
-error if they are missing. `SECRET_KEY` and `DATABASE_URL` are stored as `SecretStr`.
+`DATABASE_SOURCE` selects the active database URL. When it is `local`, `DATABASE_URL`
+is required. When it is `supabase`, `SUPABASE_DATABASE_URL` is required and becomes the
+active `database_url` value. `SECRET_KEY`, `DATABASE_URL`, and
+`SUPABASE_DATABASE_URL` are stored as `SecretStr` values.
+
+## Database environments
+
+Two PostgreSQL development targets are supported. Only one is active at a time, and
+the application never merges or synchronizes their data.
+
+### Local Docker PostgreSQL
+
+- `DATABASE_SOURCE=local` is the default.
+- The application uses `DATABASE_URL`.
+- Inside Docker Compose, the API receives a container-side URL built from
+  `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, and the `postgres` service
+  hostname.
+- Host-side tools use `127.0.0.1` and `POSTGRES_PORT`.
+- See the [Docker Development Environment](docker-development.md) guide for startup,
+  shutdown, health checks, and persistence commands.
+
+### Supabase PostgreSQL
+
+- Set `DATABASE_SOURCE=supabase`.
+- Set `SUPABASE_DATABASE_URL` to the Supabase PostgreSQL URI.
+- `DATABASE_URL` may remain set to the local URL; it is not active while
+  `DATABASE_SOURCE=supabase`. For host-side runs, it can be omitted.
+- Preferably copy the complete connection string from the Supabase dashboard under
+  **Project Settings > Database > Connection string**.
+- Change the scheme from `postgresql://` to `postgresql+asyncpg://`.
+- Use the database password, not an API key or service-role key.
+- If you manually insert a password containing reserved URL characters, such as
+  `@`, `:`, `/`, `?`, or `#`, percent-encode those characters in the URL.
+- The local Docker `POSTGRES_PASSWORD` URL-unreserved restriction is specific to
+  Compose interpolation and does not apply to Supabase credentials.
+- Supabase requires TLS. Use `?ssl=require` for `asyncpg` unless your connection
+  string already supplies equivalent TLS settings.
+- Use the host, port, username, and database shown for your Supabase project.
+
+Supabase connection options:
+
+- **Direct connection:** `db.<project-ref>.supabase.co:5432`. This is the direct
+  database endpoint and may require IPv6 support.
+- **Session pooler:** `<region>.pooler.supabase.com:5432`, with username
+  `postgres.<project-ref>`. This is IPv4-friendly and suitable for long-lived
+  SQLAlchemy asynchronous connections.
+- **Transaction pooler:** port `6543`, intended for short-lived or serverless
+  transactions. With `asyncpg`, prepared statement caching must be disabled. It is
+  not the default recommendation for this application.
+
+Use the session pooler or direct connection unless deployment requirements
+specifically call for transaction pooling.
+
+### Selecting the active database
+
+Edit `server/.env` and set the source:
+
+```dotenv
+# Local Docker PostgreSQL
+DATABASE_SOURCE=local
+
+# Or Supabase PostgreSQL
+DATABASE_SOURCE=supabase
+SUPABASE_DATABASE_URL=postgresql+asyncpg://postgres.YOUR_PROJECT_REF:CHANGE_ME_TO_SUPABASE_DB_PASSWORD@YOUR_REGION.pooler.supabase.com:5432/postgres?ssl=require
+```
+
+Restart the API process when running it directly on the host, or recreate the API
+container when using Compose:
+
+```bash
+docker compose --env-file server/.env up -d
+```
+
+Under the current Compose configuration:
+
+- Selecting `DATABASE_SOURCE=supabase` changes only the database URL used by the
+  application.
+- The local PostgreSQL service remains part of the Compose development stack.
+- Compose still requires `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB`.
+- The API still waits for the local PostgreSQL health check before starting.
+- Therefore, Supabase mode does not provide a standalone Supabase-only Compose
+  startup.
+
+This is an intentional limitation of the current development stack, not a database
+selection failure. The API uses only the source selected by `DATABASE_SOURCE` once
+it starts.
+
+### Data and credential safety
+
+- Local Docker PostgreSQL and Supabase contain independent data. Changes in one are
+  not copied to the other.
+- `server/.env` is ignored by Git and must never be committed.
+- Do not use a Supabase service-role key as a database password.
+- Do not log or report the full `DATABASE_URL` or `SUPABASE_DATABASE_URL`.
+- Rotate a database password immediately if it is exposed.
+
+### Verifying database availability
+
+For local Docker PostgreSQL:
+
+```bash
+docker compose --env-file server/.env ps
+docker compose --env-file server/.env exec -T postgres sh -c 'pg_isready -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+docker compose --env-file server/.env exec -T postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT 1;"'
+```
+
+For Supabase, use the Supabase SQL editor or a `psql` client with the standard
+`postgresql://` connection URI. Do not paste credentials into shell history. Remote
+Supabase connectivity is not verified by the automated test suite because credentials
+are intentionally not committed. The asynchronous SQLAlchemy engine and session layer
+are implemented in a later issue.
 
 ## Configuration validation
 
@@ -50,13 +161,16 @@ prevents the FastAPI application from starting. Validation errors are raised as
 
 Validation rules:
 
-- `DATABASE_URL` must be present and non-empty.
+- `DATABASE_SOURCE` must be `local` or `supabase`.
+- The active database URL must be present and non-empty. For `local`, this is
+  `DATABASE_URL`; for `supabase`, it is `SUPABASE_DATABASE_URL`.
+- When `DATABASE_SOURCE=supabase`, `SUPABASE_DATABASE_URL` must be set or startup fails.
 - `DATABASE_URL` must use the exact, lowercase `postgresql+asyncpg://` scheme.
 - `DATABASE_URL` must not have leading or trailing whitespace or line breaks.
 - `DATABASE_URL` must include a host.
 - `DATABASE_URL` must include exactly one database path segment.
 - `DATABASE_URL` must not include a fragment. Query parameters, such as
-  `?sslmode=require`, are allowed.
+  `?ssl=require`, are allowed.
 - `DATABASE_URL` must not include an explicitly empty port. If a port is present, it
   must be between 1 and 65535.
 - IPv6 hosts must be enclosed in brackets, for example
@@ -73,6 +187,10 @@ Validation rules:
   password in `DATABASE_URL`. Recognized placeholder markers include `CHANGE_ME`,
   `CHANGE-ME`, `CHANGEME`, `REPLACE_ME`, `YOUR_SECRET_HERE`, and `PLACEHOLDER`.
   Database usernames and database names are not scanned for placeholders.
+
+The URL validation rules apply to the active database URL. When Supabase is selected,
+configuration errors identify `SUPABASE_DATABASE_URL` as the active variable. Some
+lower-level Pydantic field errors may still refer to the internal `database_url` field.
 
 Sanitized `ConfigurationError` messages do not include submitted values. Default
 traceback formatting also does not print local variables. However, Python traceback
@@ -183,8 +301,11 @@ in documentation, tests, logs, or error messages.
   `CHANGEME`, `REPLACE_ME`, `YOUR_SECRET_HERE`, and `PLACEHOLDER` markers in
   `SECRET_KEY` and in the password portion of `DATABASE_URL`. Usernames and database
   names are not scanned.
-- Use a production `DATABASE_URL` with the exact lowercase `postgresql+asyncpg://`
-  scheme, a single database name, no fragment, and no leading or trailing whitespace.
+- Set `DATABASE_SOURCE` and provide the matching production database URL. Production
+  should use a hosted PostgreSQL database, not the local Docker service.
+- Use an active production database URL with the exact lowercase
+  `postgresql+asyncpg://` scheme, a single database name, no fragment, and no leading
+  or trailing whitespace.
 - Never commit `server/.env` or real credentials.
 
 ## Verification
