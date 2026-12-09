@@ -56,8 +56,34 @@ class Settings(BaseSettings):
     app_version: str = Field(default="0.1.0", min_length=1)
     debug: bool = False
     environment: Environment = "development"
+    database_source: Literal["local", "supabase"] = "local"
     database_url: SecretStr
+    supabase_database_url: SecretStr | None = None
     secret_key: SecretStr
+
+    @model_validator(mode="before")
+    @classmethod
+    def _select_database_url(cls, data):
+        if not isinstance(data, dict):
+            return data
+
+        data = dict(data)
+        source = data.get("database_source", "local")
+        if isinstance(source, str):
+            source = source.strip().lower()
+            data["database_source"] = source
+
+        if source == "supabase":
+            supabase_url = data.get("supabase_database_url")
+            if isinstance(supabase_url, SecretStr):
+                supabase_url = supabase_url.get_secret_value()
+            if not supabase_url:
+                raise ConfigurationError(
+                    "SUPABASE_DATABASE_URL must be set when "
+                    "DATABASE_SOURCE=supabase"
+                )
+            data["database_url"] = supabase_url
+        return data
 
     @model_validator(mode="wrap")
     @classmethod
@@ -99,45 +125,50 @@ class Settings(BaseSettings):
 
     def _database_url_errors(self) -> list[str]:
         value = self.database_url.get_secret_value()
+        url_name = (
+            "SUPABASE_DATABASE_URL"
+            if self.database_source == "supabase"
+            else "DATABASE_URL"
+        )
         if not value.strip():
-            return ["DATABASE_URL must not be empty"]
+            return [f"{url_name} must not be empty"]
         if value != value.strip():
-            return ["DATABASE_URL must not contain leading or trailing whitespace"]
+            return [f"{url_name} must not contain leading or trailing whitespace"]
         if "\n" in value or "\r" in value:
-            return ["DATABASE_URL must not contain line breaks"]
+            return [f"{url_name} must not contain line breaks"]
 
         errors = []
         expected_prefix = f"{SUPPORTED_DATABASE_SCHEME}://"
         if not value.startswith(expected_prefix):
             errors.append(
-                f"DATABASE_URL must use the {SUPPORTED_DATABASE_SCHEME}:// scheme"
+                f"{url_name} must use the {SUPPORTED_DATABASE_SCHEME}:// scheme"
             )
 
         try:
             parsed = urlsplit(value)
         except ValueError:
-            return ["DATABASE_URL is not a valid URL"]
+            return [f"{url_name} is not a valid URL"]
 
         if not parsed.hostname:
-            errors.append("DATABASE_URL must include a host")
+            errors.append(f"{url_name} must include a host")
 
         if parsed.path in ("", "/"):
-            errors.append("DATABASE_URL must include a database name")
+            errors.append(f"{url_name} must include a database name")
         elif not re.fullmatch(r"/[^/]+", parsed.path):
             errors.append(
-                "DATABASE_URL must include a single database name without "
+                f"{url_name} must include a single database name without "
                 "additional path segments"
             )
 
         if parsed.fragment:
-            errors.append("DATABASE_URL must not include a fragment")
+            errors.append(f"{url_name} must not include a fragment")
 
         hostport = parsed.netloc.rsplit("@", 1)[-1]
         explicit_port = None
         if hostport.startswith("["):
             closing_bracket = hostport.find("]")
             if closing_bracket == -1:
-                errors.append("DATABASE_URL contains an invalid host")
+                errors.append(f"{url_name} contains an invalid host")
             else:
                 remainder = hostport[closing_bracket + 1 :]
                 if not remainder:
@@ -145,28 +176,28 @@ class Settings(BaseSettings):
                 elif remainder.startswith(":"):
                     explicit_port = remainder[1:]
                 else:
-                    errors.append("DATABASE_URL contains an invalid host")
+                    errors.append(f"{url_name} contains an invalid host")
         elif hostport.count(":") > 1:
-            errors.append("DATABASE_URL contains an invalid host")
+            errors.append(f"{url_name} contains an invalid host")
         elif ":" in hostport:
             explicit_port = hostport.rsplit(":", 1)[1]
 
         if explicit_port == "":
-            errors.append("DATABASE_URL must not include an empty port")
+            errors.append(f"{url_name} must not include an empty port")
         else:
             try:
                 port = parsed.port
             except ValueError:
-                errors.append("DATABASE_URL contains an invalid port")
+                errors.append(f"{url_name} contains an invalid port")
             else:
                 if port is not None and not 1 <= port <= 65535:
-                    errors.append("DATABASE_URL contains an invalid port")
+                    errors.append(f"{url_name} contains an invalid port")
 
         if self.environment == "production":
             password = unquote(parsed.password or "")
             if _contains_placeholder(password):
                 errors.append(
-                    "DATABASE_URL must not use placeholder credentials in production"
+                    f"{url_name} must not use placeholder credentials in production"
                 )
         return errors
 
