@@ -27,6 +27,8 @@ services:
       APP_VERSION: "${APP_VERSION:-0.1.0}"
       ENVIRONMENT: "${ENVIRONMENT:-development}"
       DEBUG: "${DEBUG:-true}"
+      DATABASE_SOURCE: "${DATABASE_SOURCE:-local}"
+      SUPABASE_DATABASE_URL: "${SUPABASE_DATABASE_URL:-}"
       # POSTGRES_PASSWORD is inserted without URL encoding; use only
       # URL-unreserved characters (A-Z, a-z, 0-9, -, ., _, ~).
       DATABASE_URL: "postgresql+asyncpg://${POSTGRES_USER:?POSTGRES_USER must be set in server/.env}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in server/.env}@postgres:${POSTGRES_CONTAINER_PORT:-5432}/${POSTGRES_DB:?POSTGRES_DB must be set in server/.env}"
