@@ -16,12 +16,19 @@ CONFIG_ENV_VARS = (
     "APP_VERSION",
     "DEBUG",
     "ENVIRONMENT",
+    "DATABASE_SOURCE",
     "DATABASE_URL",
+    "SUPABASE_DATABASE_URL",
     "SECRET_KEY",
 )
 
 VALID_DATABASE_URL = "postgresql+asyncpg://test_user:test_password@localhost:5432/test_db"
 DATABASE_PASSWORD = "test_password"
+SUPABASE_DATABASE_URL = (
+    "postgresql+asyncpg://postgres.project_ref:supabase_password@"
+    "aws-0-region.pooler.supabase.com:5432/postgres?ssl=require"
+)
+SUPABASE_PASSWORD = "supabase_password"
 VALID_SECRET_KEY = "unit-test-secret-key-0123456789abcdef"
 PRODUCTION_PLACEHOLDER_SECRET = "CHANGE_ME_TO_A_GENERATED_SECRET_VALUE_123"
 
@@ -170,6 +177,159 @@ class SettingsLoadingTests(unittest.TestCase):
 
             self.assertIs(first, second)
             self.assertEqual(settings_class.call_count, 1)
+
+
+class DatabaseSourceTests(unittest.TestCase):
+    def test_local_source_is_default_and_uses_database_url(self):
+        settings = build_settings()
+
+        self.assertEqual(settings.database_source, "local")
+        self.assertEqual(settings.database_url.get_secret_value(), VALID_DATABASE_URL)
+        self.assertIsNone(settings.supabase_database_url)
+
+    def test_supabase_source_selects_supabase_url(self):
+        settings = build_settings(
+            DATABASE_SOURCE="supabase",
+            SUPABASE_DATABASE_URL=SUPABASE_DATABASE_URL,
+        )
+
+        self.assertEqual(settings.database_source, "supabase")
+        self.assertEqual(
+            settings.database_url.get_secret_value(), SUPABASE_DATABASE_URL
+        )
+        self.assertEqual(
+            settings.supabase_database_url.get_secret_value(),
+            SUPABASE_DATABASE_URL,
+        )
+
+    def test_supabase_source_does_not_require_local_database_url(self):
+        settings = build_settings_from_values(
+            {
+                "DATABASE_SOURCE": "supabase",
+                "SUPABASE_DATABASE_URL": SUPABASE_DATABASE_URL,
+                "SECRET_KEY": VALID_SECRET_KEY,
+            }
+        )
+
+        self.assertEqual(settings.database_source, "supabase")
+        self.assertEqual(
+            settings.database_url.get_secret_value(), SUPABASE_DATABASE_URL
+        )
+
+    def test_supabase_source_requires_supabase_url(self):
+        with self.assertRaises(ConfigurationError) as raised:
+            build_settings(DATABASE_SOURCE="supabase")
+
+        message = str(raised.exception)
+        self.assertIn("SUPABASE_DATABASE_URL", message)
+        assert_no_secret_leak(
+            self, raised.exception, VALID_DATABASE_URL, DATABASE_PASSWORD
+        )
+
+    def test_supabase_source_rejects_empty_supabase_url(self):
+        with self.assertRaises(ConfigurationError) as raised:
+            build_settings(DATABASE_SOURCE="supabase", SUPABASE_DATABASE_URL="")
+
+        message = str(raised.exception)
+        self.assertIn("SUPABASE_DATABASE_URL", message)
+        self.assertIn("must be set", message)
+        assert_no_secret_leak(
+            self, raised.exception, VALID_DATABASE_URL, DATABASE_PASSWORD
+        )
+
+    def test_supabase_source_rejects_whitespace_only_supabase_url(self):
+        with self.assertRaises(ConfigurationError) as raised:
+            build_settings_from_kwargs(
+                database_source="supabase",
+                supabase_database_url="   ",
+            )
+
+        message = str(raised.exception)
+        self.assertIn("SUPABASE_DATABASE_URL must not be empty", message)
+        assert_no_secret_leak(
+            self, raised.exception, VALID_DATABASE_URL, DATABASE_PASSWORD
+        )
+
+    def test_production_rejects_placeholder_supabase_password(self):
+        placeholder_password = "CHANGE_ME_SUPABASE_DB_PASSWORD"
+        placeholder_url = (
+            "postgresql+asyncpg://postgres.project_ref:"
+            f"{placeholder_password}@"
+            "aws-0-region.pooler.supabase.com:5432/postgres?ssl=require"
+        )
+        with self.assertRaises(ConfigurationError) as raised:
+            build_settings(
+                ENVIRONMENT="production",
+                DATABASE_SOURCE="supabase",
+                SUPABASE_DATABASE_URL=placeholder_url,
+            )
+
+        message = str(raised.exception)
+        self.assertIn("SUPABASE_DATABASE_URL", message)
+        self.assertIn("placeholder", message)
+        assert_no_secret_leak(
+            self, raised.exception, placeholder_password, placeholder_url
+        )
+
+    def test_supabase_source_ignores_invalid_inactive_local_database_url(self):
+        settings = build_settings(
+            DATABASE_SOURCE="supabase",
+            SUPABASE_DATABASE_URL=SUPABASE_DATABASE_URL,
+            DATABASE_URL="not-a-valid-url",
+        )
+
+        self.assertEqual(settings.database_source, "supabase")
+        self.assertEqual(
+            settings.database_url.get_secret_value(), SUPABASE_DATABASE_URL
+        )
+
+    def test_supabase_url_uses_existing_database_url_validation(self):
+        invalid_url = (
+            "postgresql://postgres.project_ref:supabase_password@"
+            "aws-0-region.pooler.supabase.com:5432/postgres"
+        )
+        with self.assertRaises(ConfigurationError) as raised:
+            build_settings(
+                DATABASE_SOURCE="supabase",
+                SUPABASE_DATABASE_URL=invalid_url,
+            )
+
+        message = str(raised.exception)
+        self.assertIn("SUPABASE_DATABASE_URL must use", message)
+        self.assertIn("postgresql+asyncpg", message)
+        assert_no_secret_leak(self, raised.exception, SUPABASE_PASSWORD)
+
+    def test_supabase_secret_is_masked_in_repr_and_serialized_output(self):
+        settings = build_settings(
+            DATABASE_SOURCE="supabase",
+            SUPABASE_DATABASE_URL=SUPABASE_DATABASE_URL,
+        )
+
+        representation = repr(settings)
+        serialized = settings.model_dump_json()
+
+        self.assertNotIn(SUPABASE_DATABASE_URL, representation)
+        self.assertNotIn(SUPABASE_DATABASE_URL, serialized)
+        self.assertNotIn(SUPABASE_PASSWORD, representation)
+        self.assertNotIn(SUPABASE_PASSWORD, serialized)
+
+    def test_database_source_is_case_insensitive(self):
+        settings = build_settings(
+            DATABASE_SOURCE="SUPABASE",
+            SUPABASE_DATABASE_URL=SUPABASE_DATABASE_URL,
+        )
+
+        self.assertEqual(settings.database_source, "supabase")
+
+    def test_unsupported_database_source_is_rejected(self):
+        with self.assertRaises(ConfigurationError) as raised:
+            build_settings(DATABASE_SOURCE="postgres")
+
+        message = str(raised.exception)
+        self.assertIn("database_source", message)
+        assert_no_secret_leak(
+            self, raised.exception, VALID_DATABASE_URL, DATABASE_PASSWORD
+        )
 
 
 class RequiredSettingsTests(unittest.TestCase):
