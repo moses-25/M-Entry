@@ -11,9 +11,17 @@ CONFIG_ENV_VARS = (
     "APP_VERSION",
     "DEBUG",
     "ENVIRONMENT",
+    "DATABASE_SOURCE",
     "DATABASE_URL",
+    "SUPABASE_DATABASE_URL",
     "SECRET_KEY",
 )
+
+SUPABASE_DATABASE_URL = (
+    "postgresql+asyncpg://postgres.project_ref:supabase_password@"
+    "aws-0-region.pooler.supabase.com:5432/postgres?ssl=require"
+)
+SUPABASE_PASSWORD = "supabase_password"
 
 VALID_ENV = {
     "APP_NAME": "M-Entry Startup Test",
@@ -59,6 +67,78 @@ class StartupValidationTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, msg=output)
         self.assertNotIn(VALID_ENV["SECRET_KEY"], output)
         self.assertNotIn(VALID_ENV["DATABASE_URL"], output)
+
+    def test_supabase_source_allows_startup_without_local_database_url(self):
+        result = self.run_app_import(
+            DATABASE_SOURCE="supabase",
+            SUPABASE_DATABASE_URL=SUPABASE_DATABASE_URL,
+            DATABASE_URL="",
+        )
+        output = self.combined_output(result)
+
+        self.assertEqual(result.returncode, 0, msg=output)
+        self.assertNotIn(SUPABASE_DATABASE_URL, output)
+        self.assertNotIn(SUPABASE_PASSWORD, output)
+
+    def test_supabase_source_without_url_prevents_startup(self):
+        result = self.run_app_import(DATABASE_SOURCE="supabase")
+        output = self.combined_output(result)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("SUPABASE_DATABASE_URL", output)
+        self.assertNotIn(VALID_ENV["DATABASE_URL"], output)
+        self.assertNotIn(VALID_ENV["SECRET_KEY"], output)
+
+    def test_empty_supabase_url_prevents_startup(self):
+        result = self.run_app_import(
+            DATABASE_SOURCE="supabase",
+            SUPABASE_DATABASE_URL="",
+        )
+        output = self.combined_output(result)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("SUPABASE_DATABASE_URL", output)
+        self.assertNotIn(VALID_ENV["DATABASE_URL"], output)
+        self.assertNotIn(VALID_ENV["SECRET_KEY"], output)
+
+    def test_invalid_supabase_url_prevents_startup(self):
+        result = self.run_app_import(
+            DATABASE_SOURCE="supabase",
+            SUPABASE_DATABASE_URL=(
+                "postgresql://postgres.project_ref:supabase_password@"
+                "aws-0-region.pooler.supabase.com:5432/postgres"
+            ),
+        )
+        output = self.combined_output(result)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("SUPABASE_DATABASE_URL", output)
+        self.assertIn("scheme", output)
+        self.assertNotIn(SUPABASE_PASSWORD, output)
+        self.assertNotIn(VALID_ENV["DATABASE_URL"], output)
+
+    def test_production_placeholder_supabase_password_prevents_startup(self):
+        placeholder_password = "CHANGE_ME_SUPABASE_DB_PASSWORD"
+        placeholder_url = (
+            "postgresql+asyncpg://postgres.project_ref:"
+            f"{placeholder_password}@"
+            "aws-0-region.pooler.supabase.com:5432/postgres?ssl=require"
+        )
+        result = self.run_app_import(
+            ENVIRONMENT="production",
+            DEBUG="false",
+            DATABASE_SOURCE="supabase",
+            SUPABASE_DATABASE_URL=placeholder_url,
+        )
+        output = self.combined_output(result)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("SUPABASE_DATABASE_URL", output)
+        self.assertIn("placeholder", output)
+        self.assertNotIn(placeholder_password, output)
+        self.assertNotIn(placeholder_url, output)
+        self.assertNotIn(VALID_ENV["DATABASE_URL"], output)
+        self.assertNotIn(VALID_ENV["SECRET_KEY"], output)
 
     def test_invalid_production_debug_prevents_startup(self):
         result = self.run_app_import(ENVIRONMENT="production", DEBUG="true")
