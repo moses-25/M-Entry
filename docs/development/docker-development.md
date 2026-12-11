@@ -7,9 +7,10 @@ PostgreSQL database with Docker Compose. It gives every developer the same
 runtime without requiring a host Python environment or a separately installed
 PostgreSQL server.
 
-This setup covers infrastructure only. It does not add SQLAlchemy sessions,
-database models, migrations, authentication, Redis, Celery, or a
-database-aware application health check.
+This setup runs the FastAPI backend with a local PostgreSQL database and includes
+the asynchronous SQLAlchemy engine. It does not add SQLAlchemy sessions, database
+models, migrations, authentication, Redis, Celery, or a database-aware application
+health check.
 
 ## Prerequisites
 
@@ -49,6 +50,9 @@ Important values:
   inside the API container.
 - `DATABASE_SOURCE` selects `local` or `supabase`. The default is `local`.
 - `SUPABASE_DATABASE_URL` is required only when `DATABASE_SOURCE=supabase`.
+- `DB_POOL_SIZE`, `DB_MAX_OVERFLOW`, `DB_POOL_TIMEOUT`, and `DB_POOL_RECYCLE`
+  configure the SQLAlchemy connection pool. Compose forwards them to the API
+  container with defaults that match the application.
 
 Do not add a second Docker-specific database URL. Compose supplies the
 container's `DATABASE_URL` at runtime.
@@ -103,6 +107,21 @@ remains the host-side URL for running the API outside Docker.
 When `DATABASE_SOURCE=supabase`, Compose still supplies this local container URL,
 but the application selects `SUPABASE_DATABASE_URL` instead. Only one source is
 active at a time.
+
+## How Compose supplies pool settings
+
+Compose forwards the SQLAlchemy pool settings into the API container:
+
+| Variable | Default |
+| --- | ---: |
+| `DB_POOL_SIZE` | `5` |
+| `DB_MAX_OVERFLOW` | `10` |
+| `DB_POOL_TIMEOUT` | `30` seconds |
+| `DB_POOL_RECYCLE` | `1800` seconds |
+
+The defaults in `compose.yaml` match the application defaults. Setting these
+variables in `server/.env` changes the values seen by the API container. They
+configure the connection pool; they do not verify database connectivity.
 
 ## Generating a valid development secret key
 
@@ -163,8 +182,8 @@ Expected response:
 ```
 
 The API health check confirms that the process is running. It does not prove
-that the application can connect to PostgreSQL. Database integration belongs to
-a later issue.
+that the application can connect to PostgreSQL. Database connectivity
+verification belongs to a later issue.
 
 ## Viewing logs
 
