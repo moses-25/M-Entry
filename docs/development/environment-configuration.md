@@ -40,11 +40,19 @@ should import and use `get_settings()` instead.
 | `APP_VERSION`          | `app_version`            | No                    | `0.1.0`        |
 | `DEBUG`                | `debug`                  | No                    | `false`        |
 | `ENVIRONMENT`          | `environment`            | No                    | `development`  |
+| `DB_POOL_SIZE`         | `db_pool_size`           | No                    | `5`            |
+| `DB_MAX_OVERFLOW`      | `db_max_overflow`        | No                    | `10`           |
+| `DB_POOL_TIMEOUT`      | `db_pool_timeout`        | No                    | `30`           |
+| `DB_POOL_RECYCLE`      | `db_pool_recycle`        | No                    | `1800`         |
 
 `DATABASE_SOURCE` selects the active database URL. When it is `local`, `DATABASE_URL`
 is required. When it is `supabase`, `SUPABASE_DATABASE_URL` is required and becomes the
 active `database_url` value. `SECRET_KEY`, `DATABASE_URL`, and
 `SUPABASE_DATABASE_URL` are stored as `SecretStr` values.
+
+The `DB_POOL_*` settings configure the asynchronous SQLAlchemy engine connection pool.
+`DB_POOL_TIMEOUT` and `DB_POOL_RECYCLE` are measured in seconds. All pool settings are
+validated when settings are loaded.
 
 ## Database environments
 
@@ -128,6 +136,24 @@ This is an intentional limitation of the current development stack, not a databa
 selection failure. The API uses only the source selected by `DATABASE_SOURCE` once
 it starts.
 
+### Database engine and pool settings
+
+The application creates one asynchronous SQLAlchemy engine from the active
+`database_url`. Engine construction does not open a database connection, so it is not
+a connectivity check.
+
+The engine uses:
+
+- `echo=DEBUG`
+- `pool_pre_ping=True`
+- `pool_size=DB_POOL_SIZE`
+- `max_overflow=DB_MAX_OVERFLOW`
+- `pool_timeout=DB_POOL_TIMEOUT`
+- `pool_recycle=DB_POOL_RECYCLE`
+
+FastAPI disposes the engine during application shutdown. The `/health` endpoint does
+not query the database; connectivity verification belongs to a later issue.
+
 ### Data and credential safety
 
 - Local Docker PostgreSQL and Supabase contain independent data. Changes in one are
@@ -150,8 +176,8 @@ docker compose --env-file server/.env exec -T postgres sh -c 'psql -U "$POSTGRES
 For Supabase, use the Supabase SQL editor or a `psql` client with the standard
 `postgresql://` connection URI. Do not paste credentials into shell history. Remote
 Supabase connectivity is not verified by the automated test suite because credentials
-are intentionally not committed. The asynchronous SQLAlchemy engine and session layer
-are implemented in a later issue.
+are intentionally not committed. The asynchronous SQLAlchemy engine is implemented;
+the session layer and connectivity verification are implemented in later issues.
 
 ## Configuration validation
 
@@ -183,6 +209,10 @@ Validation rules:
 - `ENVIRONMENT` must be one of `development`, `testing`, `staging`, or `production`.
 - `DEBUG` must be `false` when `ENVIRONMENT` is `staging` or `production`. It may be
   `true` in `development` and `testing`.
+- `DB_POOL_SIZE` must be an integer greater than 0.
+- `DB_MAX_OVERFLOW` must be an integer greater than or equal to 0.
+- `DB_POOL_TIMEOUT` must be a finite number greater than 0.
+- `DB_POOL_RECYCLE` must be an integer greater than 0.
 - In `production`, placeholder values are rejected for `SECRET_KEY` and for the
   password in `DATABASE_URL`. Recognized placeholder markers include `CHANGE_ME`,
   `CHANGE-ME`, `CHANGEME`, `REPLACE_ME`, `YOUR_SECRET_HERE`, and `PLACEHOLDER`.
@@ -217,6 +247,12 @@ Common failures:
 - `DATABASE_URL must not include a fragment` — remove the `#...` fragment.
 - `DEBUG must be disabled when ENVIRONMENT is staging or production` — set
   `DEBUG=false` or change `ENVIRONMENT`.
+- `db_pool_size: Input should be greater than 0` — set `DB_POOL_SIZE` above 0.
+- `db_max_overflow: Input should be greater than or equal to 0` — set
+  `DB_MAX_OVERFLOW` to 0 or greater.
+- `db_pool_timeout` validation errors — set a finite `DB_POOL_TIMEOUT` greater
+  than 0 seconds.
+- `db_pool_recycle` validation errors — set `DB_POOL_RECYCLE` greater than 0.
 - `SECRET_KEY must not use a placeholder value in production` — replace the template
   placeholder with a real secret.
 - `DATABASE_URL must not use placeholder credentials in production` — replace the
@@ -281,7 +317,8 @@ settings.secret_key.get_secret_value()
 settings.database_url.get_secret_value()
 ```
 
-Do not log settings or return secrets in API responses. `repr(settings)` and
+The engine factory reads `database_url` only through `get_secret_value()` and does not
+log the URL. Do not log settings or return secrets in API responses. `repr(settings)` and
 `model_dump_json()` mask both fields, but avoid dumping configuration unnecessarily.
 Sanitized validation errors do not include secret values, and default traceback output
 does not print local variables. Traceback objects still retain raw inputs in frame
@@ -314,8 +351,9 @@ From `server/`:
 
 ```bash
 python -m unittest discover -s tests -t . -v
-python -m py_compile app/core/config.py app/main.py tests/test_config.py tests/test_startup.py
+python -m py_compile app/core/config.py app/db/engine.py app/main.py tests/test_config.py tests/test_engine.py tests/test_startup.py
 ```
 
 The test suite covers configuration loading, precedence, defaults, validation rules,
-secret sanitization, and application startup with valid and invalid configuration.
+secret sanitization, engine construction, engine disposal, and application startup
+with valid and invalid configuration.
