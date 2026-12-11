@@ -60,6 +60,10 @@ class Settings(BaseSettings):
     database_url: SecretStr
     supabase_database_url: SecretStr | None = None
     secret_key: SecretStr
+    db_pool_size: int = Field(default=5, gt=0)
+    db_max_overflow: int = Field(default=10, ge=0)
+    db_pool_timeout: float = Field(default=30.0, gt=0, allow_inf_nan=False)
+    db_pool_recycle: int = Field(default=1800, gt=0)
 
     @model_validator(mode="before")
     @classmethod
