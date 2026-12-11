@@ -33,6 +33,10 @@ services:
       # URL-unreserved characters (A-Z, a-z, 0-9, -, ., _, ~).
       DATABASE_URL: "postgresql+asyncpg://${POSTGRES_USER:?POSTGRES_USER must be set in server/.env}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in server/.env}@postgres:${POSTGRES_CONTAINER_PORT:-5432}/${POSTGRES_DB:?POSTGRES_DB must be set in server/.env}"
       SECRET_KEY: "${SECRET_KEY:?SECRET_KEY must be set in server/.env}"
+      DB_POOL_SIZE: "${DB_POOL_SIZE:-5}"
+      DB_MAX_OVERFLOW: "${DB_MAX_OVERFLOW:-10}"
+      DB_POOL_TIMEOUT: "${DB_POOL_TIMEOUT:-30}"
+      DB_POOL_RECYCLE: "${DB_POOL_RECYCLE:-1800}"
     ports:
       - "127.0.0.1:${API_PORT:-8000}:8000"
     volumes:
