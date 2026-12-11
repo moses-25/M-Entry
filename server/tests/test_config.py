@@ -20,6 +20,10 @@ CONFIG_ENV_VARS = (
     "DATABASE_URL",
     "SUPABASE_DATABASE_URL",
     "SECRET_KEY",
+    "DB_POOL_SIZE",
+    "DB_MAX_OVERFLOW",
+    "DB_POOL_TIMEOUT",
+    "DB_POOL_RECYCLE",
 )
 
 VALID_DATABASE_URL = "postgresql+asyncpg://test_user:test_password@localhost:5432/test_db"
@@ -329,6 +333,70 @@ class DatabaseSourceTests(unittest.TestCase):
         self.assertIn("database_source", message)
         assert_no_secret_leak(
             self, raised.exception, VALID_DATABASE_URL, DATABASE_PASSWORD
+        )
+
+
+class DatabasePoolSettingsTests(unittest.TestCase):
+    def test_pool_defaults_are_applied(self):
+        settings = build_settings()
+
+        self.assertEqual(settings.db_pool_size, 5)
+        self.assertEqual(settings.db_max_overflow, 10)
+        self.assertEqual(settings.db_pool_timeout, 30.0)
+        self.assertEqual(settings.db_pool_recycle, 1800)
+
+    def test_pool_values_are_loaded_from_environment(self):
+        settings = build_settings(
+            DB_POOL_SIZE="8",
+            DB_MAX_OVERFLOW="0",
+            DB_POOL_TIMEOUT="12.5",
+            DB_POOL_RECYCLE="900",
+        )
+
+        self.assertEqual(settings.db_pool_size, 8)
+        self.assertEqual(settings.db_max_overflow, 0)
+        self.assertEqual(settings.db_pool_timeout, 12.5)
+        self.assertEqual(settings.db_pool_recycle, 900)
+
+    def test_pool_size_must_be_positive(self):
+        for value in ("0", "-1"):
+            with self.subTest(value=value):
+                with self.assertRaises(ConfigurationError) as raised:
+                    build_settings(DB_POOL_SIZE=value)
+                self.assertIn("db_pool_size", str(raised.exception))
+
+    def test_pool_size_must_be_an_integer(self):
+        with self.assertRaises(ConfigurationError) as raised:
+            build_settings(DB_POOL_SIZE="2.5")
+
+        self.assertIn("db_pool_size", str(raised.exception))
+
+    def test_max_overflow_must_be_non_negative(self):
+        with self.assertRaises(ConfigurationError) as raised:
+            build_settings(DB_MAX_OVERFLOW="-1")
+
+        self.assertIn("db_max_overflow", str(raised.exception))
+
+    def test_pool_timeout_must_be_positive_and_finite(self):
+        for value in ("0", "-1", "nan", "inf", "-inf"):
+            with self.subTest(value=value):
+                with self.assertRaises(ConfigurationError) as raised:
+                    build_settings(DB_POOL_TIMEOUT=value)
+                self.assertIn("db_pool_timeout", str(raised.exception))
+
+    def test_pool_recycle_must_be_positive(self):
+        for value in ("0", "-1"):
+            with self.subTest(value=value):
+                with self.assertRaises(ConfigurationError) as raised:
+                    build_settings(DB_POOL_RECYCLE=value)
+                self.assertIn("db_pool_recycle", str(raised.exception))
+
+    def test_invalid_pool_settings_do_not_leak_secrets(self):
+        with self.assertRaises(ConfigurationError) as raised:
+            build_settings(DB_POOL_SIZE="0")
+
+        assert_no_secret_leak(
+            self, raised.exception, VALID_SECRET_KEY, VALID_DATABASE_URL
         )
 
 
