@@ -136,11 +136,11 @@ This is an intentional limitation of the current development stack, not a databa
 selection failure. The API uses only the source selected by `DATABASE_SOURCE` once
 it starts.
 
-### Database engine and pool settings
+### Database engine, session factory, and pool settings
 
 The application creates one asynchronous SQLAlchemy engine from the active
 `database_url`. Engine construction does not open a database connection, so it is not
-a connectivity check.
+a connectivity check. The engine is shared by the application's session factory.
 
 The engine uses:
 
@@ -150,6 +150,17 @@ The engine uses:
 - `max_overflow=DB_MAX_OVERFLOW`
 - `pool_timeout=DB_POOL_TIMEOUT`
 - `pool_recycle=DB_POOL_RECYCLE`
+
+The application also creates a reusable `async_sessionmaker` in
+`server/app/db/session.py`, bound to the existing engine. The factory is configured
+with `expire_on_commit=False`, retains SQLAlchemy's default autoflush behavior, and
+does not configure autocommit. Each call to `async_session_factory()` creates a
+separate `AsyncSession`; creating a session does not open a database connection.
+
+The factory does not commit, roll back, or close sessions automatically, and it does
+not manage request-scoped sessions. Callers are responsible for closing sessions. A
+future FastAPI dependency will manage request-scoped sessions using an asynchronous
+context manager.
 
 FastAPI disposes the engine during application shutdown. The `/health` endpoint does
 not query the database; connectivity verification belongs to a later issue.
@@ -176,8 +187,9 @@ docker compose --env-file server/.env exec -T postgres sh -c 'psql -U "$POSTGRES
 For Supabase, use the Supabase SQL editor or a `psql` client with the standard
 `postgresql://` connection URI. Do not paste credentials into shell history. Remote
 Supabase connectivity is not verified by the automated test suite because credentials
-are intentionally not committed. The asynchronous SQLAlchemy engine is implemented;
-the session layer and connectivity verification are implemented in later issues.
+are intentionally not committed. The asynchronous SQLAlchemy engine and session
+factory are implemented. The FastAPI request-scoped database dependency and actual
+database connectivity verification remain separate later tasks.
 
 ## Configuration validation
 
@@ -351,9 +363,10 @@ From `server/`:
 
 ```bash
 python -m unittest discover -s tests -t . -v
-python -m py_compile app/core/config.py app/db/engine.py app/main.py tests/test_config.py tests/test_engine.py tests/test_startup.py
+python -m py_compile app/core/config.py app/db/engine.py app/db/session.py app/main.py tests/test_config.py tests/test_engine.py tests/test_session.py tests/test_startup.py
 ```
 
 The test suite covers configuration loading, precedence, defaults, validation rules,
-secret sanitization, engine construction, engine disposal, and application startup
-with valid and invalid configuration.
+secret sanitization, engine construction, engine disposal, session factory
+configuration and lifecycle, and application startup with valid and invalid
+configuration.
