@@ -8,9 +8,9 @@ runtime without requiring a host Python environment or a separately installed
 PostgreSQL server.
 
 This setup runs the FastAPI backend with a local PostgreSQL database and includes
-the asynchronous SQLAlchemy engine and a reusable session factory. It does not add
-database models, migrations, a FastAPI database dependency, authentication, Redis,
-Celery, or a database-aware application health check.
+the asynchronous SQLAlchemy engine, a reusable session factory, and the FastAPI
+database session dependency. It does not add database models, migrations,
+authentication, Redis, Celery, or a database-aware application health check.
 
 ## Prerequisites
 

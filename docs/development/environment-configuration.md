@@ -158,9 +158,32 @@ does not configure autocommit. Each call to `async_session_factory()` creates a
 separate `AsyncSession`; creating a session does not open a database connection.
 
 The factory does not commit, roll back, or close sessions automatically, and it does
-not manage request-scoped sessions. Callers are responsible for closing sessions. A
-future FastAPI dependency will manage request-scoped sessions using an asynchronous
-context manager.
+not manage request-scoped sessions.
+
+### FastAPI database session dependency
+
+Endpoints obtain a request-scoped session with `Depends(get_db)`:
+
+```python
+from fastapi import Depends
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.db.dependencies import get_db
+
+
+async def endpoint(db: AsyncSession = Depends(get_db)):
+    ...
+```
+
+`get_db` is defined in `server/app/db/dependencies.py` and uses the existing
+`async_session_factory`. It yields one `AsyncSession` per request and closes it when
+the request finishes, including when the endpoint raises an exception. The exception
+continues to propagate; the dependency does not swallow it.
+
+Session lifecycle management and transaction management are separate. The dependency
+does not explicitly commit or roll back. Closing the session releases its resources;
+SQLAlchemy discards any uncommitted transaction as part of that cleanup. Endpoints and
+services remain responsible for committing or rolling back explicitly.
 
 FastAPI disposes the engine during application shutdown. The `/health` endpoint does
 not query the database; connectivity verification belongs to a later issue.
@@ -187,9 +210,9 @@ docker compose --env-file server/.env exec -T postgres sh -c 'psql -U "$POSTGRES
 For Supabase, use the Supabase SQL editor or a `psql` client with the standard
 `postgresql://` connection URI. Do not paste credentials into shell history. Remote
 Supabase connectivity is not verified by the automated test suite because credentials
-are intentionally not committed. The asynchronous SQLAlchemy engine and session
-factory are implemented. The FastAPI request-scoped database dependency and actual
-database connectivity verification remain separate later tasks.
+are intentionally not committed. The asynchronous SQLAlchemy engine, session factory,
+and FastAPI request-scoped database dependency are implemented. Actual database
+connectivity verification remains a separate later task.
 
 ## Configuration validation
 
@@ -363,10 +386,10 @@ From `server/`:
 
 ```bash
 python -m unittest discover -s tests -t . -v
-python -m py_compile app/core/config.py app/db/engine.py app/db/session.py app/main.py tests/test_config.py tests/test_engine.py tests/test_session.py tests/test_startup.py
+python -m py_compile app/core/config.py app/db/engine.py app/db/session.py app/db/dependencies.py app/main.py tests/test_config.py tests/test_engine.py tests/test_session.py tests/test_dependencies.py tests/test_startup.py
 ```
 
 The test suite covers configuration loading, precedence, defaults, validation rules,
 secret sanitization, engine construction, engine disposal, session factory
-configuration and lifecycle, and application startup with valid and invalid
-configuration.
+configuration and lifecycle, FastAPI database dependency injection and cleanup, and
+application startup with valid and invalid configuration.
