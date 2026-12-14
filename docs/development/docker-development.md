@@ -8,9 +8,10 @@ runtime without requiring a host Python environment or a separately installed
 PostgreSQL server.
 
 This setup runs the FastAPI backend with a local PostgreSQL database and includes
-the asynchronous SQLAlchemy engine, a reusable session factory, and the FastAPI
-database session dependency. It does not add database models, migrations,
-authentication, Redis, Celery, or a database-aware application health check.
+the asynchronous SQLAlchemy engine, a reusable session factory, the FastAPI
+database session dependency, and a database readiness endpoint. It does not add
+database models, migrations, authentication, Redis, or Celery. `/health` remains a
+lightweight liveness endpoint, while `/ready` verifies database connectivity.
 
 ## Prerequisites
 
@@ -155,7 +156,7 @@ All Compose commands in this guide use `--env-file server/.env` so Compose
 reads the same environment file from the repository root. You can omit the flag
 only if the required variables are exported in your shell.
 
-## Checking service status and health
+## Checking service status, liveness, and readiness
 
 Show the services and their health status:
 
@@ -166,10 +167,10 @@ docker compose --env-file server/.env ps
 Both services should eventually report `healthy`:
 
 - PostgreSQL uses `pg_isready` to verify database readiness.
-- The API uses the existing `/health` endpoint to verify that the API process
+- The API container health check uses `/health` to confirm that the API process
   is responding.
 
-Check the API directly:
+Check API liveness:
 
 ```bash
 curl http://127.0.0.1:8000/health
@@ -181,9 +182,41 @@ Expected response:
 {"status":"healthy"}
 ```
 
-The API health check confirms that the process is running. It does not prove
-that the application can connect to PostgreSQL. Database connectivity
-verification belongs to a later issue.
+`/health` confirms only that the process is running. It does not query
+PostgreSQL, so it remains successful during a database outage.
+
+Check API readiness:
+
+```bash
+curl -i http://127.0.0.1:8000/ready
+```
+
+When PostgreSQL is reachable, the response is HTTP 200:
+
+```json
+{"status":"ready","database":"ok"}
+```
+
+When the database check fails, the response is HTTP 503:
+
+```json
+{"status":"not_ready","database":"unavailable"}
+```
+
+`/ready` uses the application's existing asynchronous SQLAlchemy engine to
+execute `SELECT 1`. It does not write to the database, and a failure response
+does not expose database exceptions, connection URLs, or credentials.
+
+FastAPI itself does not perform a database connectivity check during
+application startup. However, Docker Compose currently uses `depends_on` with
+the PostgreSQL health condition, so Compose waits for PostgreSQL to become
+healthy before starting the API container. These are separate behaviours:
+application startup does not run the readiness query, while Compose still gates
+container startup on the PostgreSQL health check.
+
+Successful local readiness verification does not establish that Supabase is
+reachable. To check Supabase, call `/ready` on an API configured with
+`DATABASE_SOURCE=supabase`.
 
 ## Viewing logs
 
@@ -316,12 +349,17 @@ Do not bypass or weaken the validation in `server/app/core/config.py`.
 
 ### The API cannot reach PostgreSQL
 
-Check PostgreSQL health and logs:
+Check API readiness, PostgreSQL health, and PostgreSQL logs:
 
 ```bash
+curl -i http://127.0.0.1:8000/ready
 docker compose --env-file server/.env ps
 docker compose --env-file server/.env logs postgres
 ```
+
+An HTTP 503 from `/ready` means the API process is running but the database
+connectivity check failed. `/health` may still return HTTP 200 because it does
+not query PostgreSQL.
 
 ### A host port is already in use
 
@@ -339,12 +377,14 @@ connects to `postgres:${POSTGRES_CONTAINER_PORT}`.
 For example, if host port `5432` is already in use, choose another unused host
 port for `POSTGRES_PORT` and update the host-side `DATABASE_URL` to match.
 
-### PostgreSQL is healthy but the API is not
+### PostgreSQL is healthy but the API is not ready
 
-Check the API logs and verify the database address seen by the container. This
-command prints only the host and port, not the credentials:
+Check the API readiness response and logs, then verify the database address seen
+by the container. This command prints only the host and port, not the
+credentials:
 
 ```bash
+curl -i http://127.0.0.1:8000/ready
 docker compose --env-file server/.env logs api
 docker compose --env-file server/.env exec api python -c "import os; from urllib.parse import urlsplit; p = urlsplit(os.environ['DATABASE_URL']); print(f'{p.hostname}:{p.port}')"
 ```

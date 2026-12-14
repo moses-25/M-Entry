@@ -185,8 +185,38 @@ does not explicitly commit or roll back. Closing the session releases its resour
 SQLAlchemy discards any uncommitted transaction as part of that cleanup. Endpoints and
 services remain responsible for committing or rolling back explicitly.
 
-FastAPI disposes the engine during application shutdown. The `/health` endpoint does
-not query the database; connectivity verification belongs to a later issue.
+FastAPI disposes the engine during application shutdown. The `/health` endpoint remains
+a lightweight liveness check and does not query the database.
+
+### Liveness and database readiness
+
+The API exposes two different checks:
+
+- `GET /health` is a liveness check. It confirms that the API process is responding
+  and does not query PostgreSQL.
+- `GET /ready` is a readiness check. It uses `check_database_connectivity()` in
+  `server/app/db/connectivity.py` to execute `SELECT 1` through the existing
+  application engine.
+
+The readiness check opens an asynchronous connection from the existing engine and
+releases it when the check finishes. It does not create another engine or session
+factory, and it does not write to the database.
+
+When PostgreSQL is reachable, `/ready` returns HTTP 200:
+
+```json
+{"status": "ready", "database": "ok"}
+```
+
+When the database connection or `SELECT 1` execution fails, `/ready` returns HTTP 503:
+
+```json
+{"status": "not_ready", "database": "unavailable"}
+```
+
+The failure response does not include the database exception, connection URL,
+username, password, or other credentials. A temporary database outage does not prevent
+the API process from starting; it causes `/ready` to report that the API is not ready.
 
 ### Data and credential safety
 
@@ -199,7 +229,18 @@ not query the database; connectivity verification belongs to a later issue.
 
 ### Verifying database availability
 
-For local Docker PostgreSQL:
+For local Docker PostgreSQL, check the application readiness endpoint:
+
+```bash
+curl -i http://127.0.0.1:8000/ready
+```
+
+A reachable local database returns HTTP 200 with
+`{"status": "ready", "database": "ok"}`. A readiness failure returns HTTP 503 with
+`{"status": "not_ready", "database": "unavailable"}`. The endpoint executes `SELECT 1`
+through the application engine.
+
+PostgreSQL-level checks remain useful for diagnostics:
 
 ```bash
 docker compose --env-file server/.env ps
@@ -210,9 +251,20 @@ docker compose --env-file server/.env exec -T postgres sh -c 'psql -U "$POSTGRES
 For Supabase, use the Supabase SQL editor or a `psql` client with the standard
 `postgresql://` connection URI. Do not paste credentials into shell history. Remote
 Supabase connectivity is not verified by the automated test suite because credentials
-are intentionally not committed. The asynchronous SQLAlchemy engine, session factory,
-and FastAPI request-scoped database dependency are implemented. Actual database
-connectivity verification remains a separate later task.
+are intentionally not committed. Calling `/ready` against an API configured with
+`DATABASE_SOURCE=supabase` verifies Supabase connectivity. Successful local Docker
+verification does not establish that Supabase is reachable.
+
+An optional real-database integration test is skipped by default. From `server/`, run
+it only when `server/.env` selects the local database and local Docker PostgreSQL is
+available:
+
+```bash
+RUN_DATABASE_INTEGRATION_TESTS=1 python -m unittest tests.test_database_integration -v
+```
+
+The test uses the application engine to execute a real `SELECT 1`. It does not require
+Supabase credentials, and ordinary test runs do not depend on an external database.
 
 ## Configuration validation
 
@@ -386,10 +438,11 @@ From `server/`:
 
 ```bash
 python -m unittest discover -s tests -t . -v
-python -m py_compile app/core/config.py app/db/engine.py app/db/session.py app/db/dependencies.py app/main.py tests/test_config.py tests/test_engine.py tests/test_session.py tests/test_dependencies.py tests/test_startup.py
+python -m py_compile app/core/config.py app/db/engine.py app/db/session.py app/db/dependencies.py app/db/connectivity.py app/main.py tests/test_config.py tests/test_engine.py tests/test_session.py tests/test_dependencies.py tests/test_connectivity.py tests/test_startup.py tests/test_database_integration.py
 ```
 
 The test suite covers configuration loading, precedence, defaults, validation rules,
 secret sanitization, engine construction, engine disposal, session factory
-configuration and lifecycle, FastAPI database dependency injection and cleanup, and
-application startup with valid and invalid configuration.
+configuration and lifecycle, FastAPI database dependency injection and cleanup,
+database connectivity checks, readiness responses, liveness independence from the
+database, and application startup with valid and invalid configuration.
