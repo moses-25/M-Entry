@@ -12,6 +12,7 @@ from alembic.config import Config
 from sqlalchemy import pool
 
 from app.core.config import Settings
+from app.models import Base
 
 SERVER_DIR = Path(__file__).resolve().parents[1]
 REPO_ROOT = SERVER_DIR.parent
@@ -234,6 +235,48 @@ class AlembicConfigDiscoveryTests(unittest.TestCase):
         )
         self.assertIn("alembic_env_isolated", result.stdout)
 
+    def test_models_package_imports_without_database_configuration(self):
+        script = (
+            "import sys\n"
+            "import app.models\n"
+            "from app.models import Base\n"
+            "assert Base.metadata is Base.registry.metadata\n"
+            "for module in ('fastapi', 'app.core.config', 'app.db.engine',\n"
+            "               'app.db.session', 'app.db.dependencies'):\n"
+            "    assert module not in sys.modules, module\n"
+            "print('models_import_isolated')\n"
+        )
+        environment = {
+            name: value
+            for name, value in os.environ.items()
+            if name not in CONFIG_ENV_VARS
+        }
+        environment["PYTHONPATH"] = str(SERVER_DIR)
+        environment["PYTHONDONTWRITEBYTECODE"] = "1"
+
+        result = subprocess.run(
+            [sys.executable, "-c", script],
+            cwd=str(SERVER_DIR),
+            env=environment,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+
+        self.assertEqual(
+            result.returncode,
+            0,
+            msg=f"stdout={result.stdout!r}; stderr={result.stderr!r}",
+        )
+        self.assertIn("models_import_isolated", result.stdout)
+
+
+class AlembicMetadataConfigurationTests(unittest.TestCase):
+    def test_target_metadata_is_exact_shared_base_metadata(self):
+        module, _ = load_env_module()
+
+        self.assertIs(module.target_metadata, Base.metadata)
+
 
 class AlembicSettingsTests(unittest.TestCase):
     def test_local_settings_select_local_database_url(self):
@@ -306,7 +349,10 @@ class AlembicAsyncExecutionTests(unittest.IsolatedAsyncioTestCase):
         )
         fake_context.configure.assert_called_once_with(
             connection=connection,
-            target_metadata=None,
+            target_metadata=Base.metadata,
+            compare_type=True,
+            compare_server_default=False,
+            include_schemas=False,
         )
         fake_context.begin_transaction.assert_called_once_with()
         fake_context.run_migrations.assert_called_once_with()
@@ -365,7 +411,10 @@ class AlembicOfflineExecutionTests(unittest.TestCase):
         create_engine.assert_not_called()
         fake_context.configure.assert_called_once_with(
             url=LOCAL_DATABASE_URL,
-            target_metadata=None,
+            target_metadata=Base.metadata,
+            compare_type=True,
+            compare_server_default=False,
+            include_schemas=False,
             literal_binds=True,
             dialect_opts={"paramstyle": "named"},
         )
