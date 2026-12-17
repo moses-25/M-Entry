@@ -218,6 +218,35 @@ The failure response does not include the database exception, connection URL,
 username, password, or other credentials. A temporary database outage does not prevent
 the API process from starting; it causes `/ready` to report that the API is not ready.
 
+### Database migrations with Alembic
+
+Alembic configuration lives in `server/alembic.ini`, and the asynchronous
+migration environment is in `server/migrations/env.py`. Migration scripts are
+stored under `server/migrations/versions/`.
+
+Run Alembic from `server/`:
+
+```bash
+cd server
+venv/bin/alembic current
+```
+
+Or from the repository root using `-c`:
+
+```bash
+server/venv/bin/alembic -c server/alembic.ini current
+```
+
+The migration environment reuses the existing Pydantic `Settings` from
+`server/app/core/config.py`. It reads the active database URL selected by
+`DATABASE_SOURCE` (`DATABASE_URL` for `local`, `SUPABASE_DATABASE_URL` for
+`supabase`) and creates its own migration engine with `NullPool`. It does not
+start FastAPI or use the application's engine module.
+
+Do not add database URLs, usernames, or passwords to `server/alembic.ini`.
+Database settings come only from the existing environment configuration.
+Migrations also require valid application settings, including `SECRET_KEY`.
+
 ### Data and credential safety
 
 - Local Docker PostgreSQL and Supabase contain independent data. Changes in one are
