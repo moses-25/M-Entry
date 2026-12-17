@@ -278,6 +278,55 @@ Do not add database URLs, usernames, or passwords to `server/alembic.ini`.
 Database settings come only from the existing environment configuration.
 Migrations also require valid application settings, including `SECRET_KEY`.
 
+#### Initial schema baseline
+
+The initial migration baseline is revision `f9b0b7e24790` in
+`server/migrations/versions/f9b0b7e24790_initial_schema_baseline.py`. It was
+generated with autogeneration against the empty local development database when
+`Base.metadata` had no registered tables.
+
+The revision is intentionally empty: `down_revision` is `None`, and both
+`upgrade()` and `downgrade()` contain only `pass`. It establishes Alembic revision
+history and the version table without creating application tables. Future domain
+tables must be introduced by reviewed migrations for registered models.
+
+The baseline lifecycle is:
+
+```bash
+cd server
+venv/bin/alembic upgrade head
+venv/bin/alembic downgrade base
+venv/bin/alembic upgrade head
+```
+
+`upgrade head` creates `public.alembic_version` and records `f9b0b7e24790`; it
+creates no application tables. `downgrade base` removes the revision row and
+leaves `alembic_version` empty in online mode; Alembic does not drop that table
+during that downgrade. Reapplying `upgrade head` records `f9b0b7e24790` again.
+Use `venv/bin/alembic current` to check the active revision.
+
+`tests.test_migrations` verifies the sole base/head revision, its loadable
+metadata, and that `upgrade()` and `downgrade()` contain no schema operations.
+The gated lifecycle test requires `DATABASE_SOURCE=local`, refuses revisions with
+schema operations, snapshots non-system relations before running, verifies
+upgrade, downgrade, unchanged relations, and reapplication, and leaves the
+initial baseline applied after a successful run:
+
+```bash
+RUN_DATABASE_INTEGRATION_TESTS=1 venv/bin/python -m unittest tests.test_migrations -v
+```
+
+Verification on 2026-12-18:
+
+- `tests.test_migrations` without the gate: 4 passed, 1 skipped.
+- Focused Alembic suites (`tests.test_alembic`, `tests.test_autogenerate`,
+  `tests.test_migrations`): 19 passed, 3 gated skips (22 total).
+- Full backend suite: 133 passed, 4 gated skips (137 total).
+- Gated `tests.test_migrations` against local PostgreSQL: 5 passed. The local
+  database was left with `f9b0b7e24790` applied, no application relations, and
+  one `public.alembic_version` row; `alembic current` reported
+  `f9b0b7e24790 (head)`.
+
 #### Autogeneration safety and limitations
 
 Autogeneration is a comparison aid, not a complete schema-change detector.
