@@ -3,8 +3,8 @@
 **Document Code:** ACT-SP-005  
 **Project:** M-Entry (Mobile Entry)  
 **Sprint:** Sprint 05  
-**Sprint Start Date:** [2026-12-14]  
-**Sprint End Date:** [2026-12-18]  
+**Sprint Start Date:** 2026-12-14
+**Sprint End Date:** 2026-12-18
 **Scrum Master:** Moses Otieno Ochieng  
 **Development Team:** Moses Otieno Ochieng  
 **Project Reviewer/Instructor:** Cristian Camilo  
