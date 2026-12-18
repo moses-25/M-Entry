@@ -9,9 +9,10 @@ PostgreSQL server.
 
 This setup runs the FastAPI backend with a local PostgreSQL database and includes
 the asynchronous SQLAlchemy engine, a reusable session factory, the FastAPI
-database session dependency, and a database readiness endpoint. It does not add
-database models, migrations, authentication, Redis, or Celery. `/health` remains a
-lightweight liveness endpoint, while `/ready` verifies database connectivity.
+database session dependency, and a database readiness endpoint. It does not define
+domain models, apply migrations automatically, or add authentication, Redis, or
+Celery. `/health` remains a lightweight liveness endpoint, while `/ready` verifies
+database connectivity.
 
 ## Prerequisites
 
@@ -155,6 +156,22 @@ starts. The API is available at `http://127.0.0.1:8000`.
 All Compose commands in this guide use `--env-file server/.env` so Compose
 reads the same environment file from the repository root. You can omit the flag
 only if the required variables are exported in your shell.
+
+## Database migrations
+
+Alembic is configured in the backend under `server/alembic.ini` and
+`server/migrations/`, and the initial empty baseline migration exists in
+`server/migrations/versions/`. Docker Compose starts PostgreSQL and the API but
+does not automatically run Alembic migrations when the containers start: the
+Compose configuration has no migration service or API startup hook.
+
+After the local PostgreSQL service is healthy, run the host-side migration
+workflow from the repository root or `server/` as described in the
+[Migration command reference](environment-configuration.md#migration-command-reference).
+Host-side commands use the host-accessible database address from `server/.env`
+(`127.0.0.1` and `POSTGRES_PORT` for local Docker PostgreSQL), not the container's
+`postgres` service hostname. Confirm that `DATABASE_SOURCE` selects the intended
+database before applying or downgrading migrations.
 
 ## Checking service status, liveness, and readiness
 

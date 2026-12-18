@@ -40,6 +40,8 @@ M-Entry is a web-based event ticketing and management platform designed to simpl
 
 The frontend and backend are maintained as separate applications within the same repository.
 
+For backend environment configuration and the [SQLAlchemy ORM and Alembic migration workflow](docs/development/environment-configuration.md#database-migrations-with-alembic), see the [Backend Environment Configuration](docs/development/environment-configuration.md) guide.
+
 For the local Docker-based backend environment, see the [Docker Development Environment](docs/development/docker-development.md) guide.
 
 Refer to the documentation directory for architecture decisions, requirements, diagrams, and development guidelines.

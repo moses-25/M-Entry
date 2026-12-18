@@ -229,6 +229,38 @@ The migration environment imports `Base` through `app.models` and configures
 shared SQLAlchemy metadata. Both online and offline contexts also configure
 `compare_type=True`, `compare_server_default=False`, and `include_schemas=False`.
 
+#### Alembic configuration
+
+- `server/alembic.ini` sets `script_location = %(here)s/migrations` and
+  `prepend_sys_path = %(here)s`. `%(here)s` resolves relative to the configuration
+  file, so scripts resolve under `server/migrations/` and backend imports resolve
+  from `server/` even when invoked from the repository root with
+  `-c server/alembic.ini`.
+- `server/migrations/versions/` contains the revision scripts, and
+  `server/migrations/env.py` is the migration environment.
+- `server/migrations/env.py` obtains the active database URL from
+  `get_settings().database_url` through `_get_database_url()`. This is the same
+  active URL selected by `DATABASE_SOURCE` for the application. It configures
+  Alembic with `target_metadata = Base.metadata`.
+- Online migrations create a dedicated asynchronous SQLAlchemy engine with
+  `NullPool` for the migration run and dispose it in `finally`. The migration
+  environment does not start FastAPI or use the application's shared engine.
+- `server/alembic.ini` contains script and logging configuration only. Do not add
+  database URLs, usernames, or passwords to it.
+
+#### ORM model organization
+
+`server/app/db/base.py` defines the shared declarative `Base(DeclarativeBase)` and
+the `NAMING_CONVENTION` applied to constraint and index names. All ORM models must
+inherit from this `Base` so they register with the single shared
+`Base.metadata` instance.
+
+`server/app/models/__init__.py` is the explicit model-registration package. It
+currently re-exports only `Base`; no domain models or application tables are
+registered yet. Future model modules belong under `server/app/models/` and must be
+imported through `server/app/models/__init__.py` so their mapped classes are
+registered with `Base.metadata` before Alembic runs.
+
 #### Model registration
 
 Model modules must be explicitly imported through `server/app/models/__init__.py`
@@ -238,35 +270,102 @@ model package applies those explicit registrations. Do not rely on dynamic
 filesystem scanning or implicit module discovery. Models that are not imported
 through the package are not included in autogeneration.
 
+#### Prerequisites and database target
+
+Migration commands load the same Pydantic `Settings` as the application. Ensure
+`server/.env` exists with a valid `SECRET_KEY` and the values needed for the
+selected database. Never commit `server/.env`, paste credentials into
+`server/alembic.ini`, or print database URLs.
+
+`DATABASE_SOURCE` selects the active `database_url`:
+
+- `local` (default): `DATABASE_URL` is required and active. For host-side commands
+  against local Docker PostgreSQL, use the host address `127.0.0.1` and
+  `POSTGRES_PORT`. Inside the API container, Compose instead supplies `postgres`
+  and `POSTGRES_CONTAINER_PORT`; those container-side addresses do not apply on the
+  host.
+- `supabase`: `SUPABASE_DATABASE_URL` is required and becomes the active
+  `database_url`; `DATABASE_URL` is inactive even if it remains set. Alembic uses
+  the same selected URL as the application.
+
+Confirm the active `DATABASE_SOURCE` and intended database before running any
+migration command, especially `upgrade` or `downgrade`. Do not run autogeneration
+or downgrade commands against a shared or unintended database. See the
+[Docker Development Environment](docker-development.md#host-versus-container-database-addresses)
+for host and container address details.
+
+#### Inspecting migration state
+
+Run the following from `server/`; repository-root equivalents are in the
+[Migration command reference](#migration-command-reference).
+
+```bash
+venv/bin/alembic --version
+venv/bin/alembic heads
+venv/bin/alembic current
+venv/bin/alembic history
+venv/bin/alembic history --verbose --indicate-current
+```
+
+- `--version` checks which Alembic CLI version is installed. It does not validate
+  the migration configuration or connect to a database.
+- `heads` reads the Alembic configuration and revision scripts to report available
+  migration head revisions. It confirms script/config discovery and does not
+  connect to the database or apply migrations. With the current baseline it
+  reports `f9b0b7e24790 (head)`.
+- `current` loads the migration environment and application settings, connects to
+  the database selected by `DATABASE_SOURCE`, and reports the revision recorded in
+  that database. With the baseline applied it reports `f9b0b7e24790 (head)`; when
+  no revision is applied it reports no current revision.
+- `history` lists revision scripts in chronological order. The
+  `--verbose --indicate-current` form loads the selected database to mark the
+  current revision and show additional details; neither form applies migrations.
+
+`alembic check` is not a general configuration-validation command. It compares
+autogeneration metadata with the database for pending operations.
+
 #### Autogeneration workflow
 
-Run Alembic from `server/`:
+1. Implement the intended ORM changes and register the affected models through
+   `server/app/models/__init__.py` so they are present in `Base.metadata`.
+2. Confirm the active database target and that a controlled development database,
+   such as local Docker PostgreSQL, is available. Autogeneration requires an online
+   connection to the configured database.
+3. Generate a revision from `server/`:
 
-```bash
-cd server
-venv/bin/alembic current
-venv/bin/alembic revision --autogenerate -m "describe schema change"
-```
+   ```bash
+   cd server
+   venv/bin/alembic current
+   venv/bin/alembic revision --autogenerate -m "describe schema change"
+   ```
 
-Or from the repository root using `-c`:
+   Or from the repository root using `-c`:
 
-```bash
-server/venv/bin/alembic -c server/alembic.ini current
-server/venv/bin/alembic -c server/alembic.ini revision --autogenerate -m "describe schema change"
-```
+   ```bash
+   server/venv/bin/alembic -c server/alembic.ini current
+   server/venv/bin/alembic -c server/alembic.ini revision --autogenerate -m "describe schema change"
+   ```
 
-Autogeneration requires an online connection to the configured development
-database. It writes a new revision file under `server/migrations/versions/` but does
-not apply it.
+   Autogeneration writes a new revision file under `server/migrations/versions/`
+   but does not apply it.
 
-Review the generated revision file before applying anything. Inspect both
-`upgrade()` and `downgrade()` and confirm that every operation is expected. Only
-after review, apply the migration:
+4. Locate the generated revision file from `server/`:
 
-```bash
-cd server
-venv/bin/alembic upgrade head
-```
+   ```bash
+   git status --short migrations/versions
+   ```
+
+   From the repository root, use `git status --short server/migrations/versions`.
+   New revision files are untracked, so ordinary `git diff` may not show them.
+   Open the file identified by status and inspect it directly.
+
+5. Review both `upgrade()` and `downgrade()` and confirm that every operation is
+   expected. Check for unintended `drop_table`, `drop_column`, type changes, or
+   constraint operations. Correct the migration manually when necessary; do not
+   apply an autogenerated migration without review.
+
+6. Only after review, apply the migration using the commands in
+   [Applying migrations](#applying-migrations).
 
 The migration environment reuses the existing Pydantic `Settings` from
 `server/app/core/config.py`. It reads the active database URL selected by
@@ -277,6 +376,58 @@ start FastAPI or use the application's engine module.
 Do not add database URLs, usernames, or passwords to `server/alembic.ini`.
 Database settings come only from the existing environment configuration.
 Migrations also require valid application settings, including `SECRET_KEY`.
+
+#### Applying migrations
+
+Apply all pending migrations up to the current head from `server/`:
+
+```bash
+venv/bin/alembic upgrade head
+```
+
+Apply migrations up to a specific revision by replacing `<revision-id>` with an
+identifier shown by `alembic history` or `alembic heads` (for example,
+`f9b0b7e24790` for the initial baseline):
+
+```bash
+venv/bin/alembic upgrade <revision-id>
+```
+
+`public.alembic_version` is Alembic's bookkeeping table in the default `public`
+schema. It records the revision or revisions applied to the selected database; it
+does not hold application data. Do not edit it manually. If the database has no
+version table yet, `upgrade head` creates it and records the applied revision.
+
+Docker Compose starts PostgreSQL and the API but does not automatically apply
+Alembic migrations: the Compose configuration has no migration service or API
+startup hook. Run the documented host-side Alembic workflow separately against the
+host-accessible database address. Confirm `DATABASE_SOURCE` and the intended
+target before applying any migration.
+
+#### Downgrading migrations
+
+Inspect the migration's `downgrade()` implementation before executing it.
+Downgrading can drop tables or columns and cause data loss; review the operations,
+confirm the intended database target, and make sure any required backup exists
+before running a downgrade.
+
+Revert one revision from the current database state:
+
+```bash
+venv/bin/alembic downgrade -1
+```
+
+Revert all applied revisions:
+
+```bash
+venv/bin/alembic downgrade base
+```
+
+For the current intentionally empty baseline, `downgrade base` removes the revision
+row and leaves `public.alembic_version` in place as an empty table in online mode;
+it does not drop application tables. Reapplying `upgrade head` records the baseline
+revision again. See [Initial schema baseline](#initial-schema-baseline) for the
+verified baseline lifecycle.
 
 #### Initial schema baseline
 
@@ -343,6 +494,56 @@ Only run autogeneration against a controlled development database, such as local
 Docker PostgreSQL. Do not run it blindly against shared, Supabase, or production
 databases. Tables present in the database but absent from the registered model
 metadata can be proposed for removal.
+
+#### Migration command reference
+
+Use the host-side virtual environment. The Docker image installs dependencies
+globally and does not create a `venv`; do not copy these `venv/bin/alembic`
+commands into a container shell.
+
+From `server/`:
+
+```bash
+venv/bin/alembic --version
+venv/bin/alembic heads
+venv/bin/alembic current
+venv/bin/alembic history
+venv/bin/alembic history --verbose --indicate-current
+venv/bin/alembic revision --autogenerate -m "describe schema change"
+venv/bin/alembic upgrade head
+venv/bin/alembic upgrade <revision-id>
+venv/bin/alembic downgrade -1
+venv/bin/alembic downgrade base
+git status --short migrations/versions
+```
+
+From the repository root:
+
+```bash
+server/venv/bin/alembic -c server/alembic.ini --version
+server/venv/bin/alembic -c server/alembic.ini heads
+server/venv/bin/alembic -c server/alembic.ini current
+server/venv/bin/alembic -c server/alembic.ini history
+server/venv/bin/alembic -c server/alembic.ini history --verbose --indicate-current
+server/venv/bin/alembic -c server/alembic.ini revision --autogenerate -m "describe schema change"
+server/venv/bin/alembic -c server/alembic.ini upgrade head
+server/venv/bin/alembic -c server/alembic.ini upgrade <revision-id>
+server/venv/bin/alembic -c server/alembic.ini downgrade -1
+server/venv/bin/alembic -c server/alembic.ini downgrade base
+git status --short server/migrations/versions
+```
+
+From the repository root, `-c server/alembic.ini` is required because Alembic looks
+for `alembic.ini` in the current working directory by default and there is no
+root-level Alembic configuration. The `%(here)s` settings in
+`server/alembic.ini` then resolve the script directory and import path relative
+to that file. From `server/`, Alembic finds the local `alembic.ini` automatically.
+
+Replace `<revision-id>` with a revision identifier shown by `alembic history` or
+`alembic heads` before executing. `current` connects to the selected database;
+`history --verbose --indicate-current` also loads the selected database to mark
+the current revision. Confirm the database target before any apply or downgrade
+command.
 
 ### Data and credential safety
 
