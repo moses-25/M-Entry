@@ -10,6 +10,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
 
 if TYPE_CHECKING:
+    from app.models.organization_membership import OrganizationMembership
     from app.models.user_role import UserRole
 
 
@@ -68,4 +69,12 @@ class User(Base):
         back_populates="user",
         cascade="all, delete-orphan",
         passive_deletes=True,
+    )
+    organization_memberships: Mapped[list["OrganizationMembership"]] = (
+        relationship(
+            "OrganizationMembership",
+            back_populates="user",
+            cascade="all, delete-orphan",
+            passive_deletes=True,
+        )
     )

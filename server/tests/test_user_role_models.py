@@ -206,7 +206,10 @@ class UserModelTests(unittest.TestCase):
     def test_user_role_assignment_relationship(self):
         relationships = inspect(User).relationships
 
-        self.assertEqual(set(relationships.keys()), {"role_assignments"})
+        self.assertEqual(
+            set(relationships.keys()),
+            {"role_assignments", "organization_memberships"},
+        )
         relationship = relationships["role_assignments"]
         self.assertIs(relationship.mapper.class_, UserRole)
         self.assertEqual(relationship.back_populates, "user")
