@@ -14,11 +14,15 @@ domain models, apply migrations automatically, or add authentication, Redis, or
 Celery. `/health` remains a lightweight liveness endpoint, while `/ready` verifies
 database connectivity.
 
+An optional pgAdmin service, enabled with the `pgadmin` Compose profile, provides a
+browser-based view of the local PostgreSQL database.
+
 ## Prerequisites
 
 - Docker Engine with the `docker compose` plugin (Compose v2).
 - Ports `8000` and `5432` available on the host, unless you change `API_PORT`
-  or `POSTGRES_PORT` in `server/.env`.
+  or `POSTGRES_PORT` in `server/.env`. pgAdmin additionally uses port `5050`
+  unless you change `PGADMIN_PORT`.
 
 Check the installed versions:
 
@@ -156,6 +160,51 @@ starts. The API is available at `http://127.0.0.1:8000`.
 All Compose commands in this guide use `--env-file server/.env` so Compose
 reads the same environment file from the repository root. You can omit the flag
 only if the required variables are exported in your shell.
+
+## Optional pgAdmin browser UI
+
+pgAdmin is available as an optional service behind the `pgadmin` Compose profile.
+It uses the official `dpage/pgadmin4` image and stores its own configuration in the
+`pgadmin_data` volume.
+
+Set `PGADMIN_DEFAULT_EMAIL` and `PGADMIN_DEFAULT_PASSWORD` in `server/.env` before
+enabling pgAdmin. The password is local-only and must never be committed.
+
+Start pgAdmin and its PostgreSQL dependency:
+
+```bash
+docker compose --env-file server/.env --profile pgadmin up -d pgadmin
+```
+
+To start the full stack with pgAdmin:
+
+```bash
+docker compose --env-file server/.env --profile pgadmin up --build -d
+```
+
+Open `http://127.0.0.1:5050` in a browser, or use the value of `PGADMIN_PORT`, and
+log in with the credentials configured in `server/.env`. The port is bound to
+localhost only.
+
+### Registering the M-Entry PostgreSQL server
+
+After logging in, add a new server:
+
+1. Set the server name to `M-Entry Local`.
+2. On the Connection tab, set:
+   - Host name/address: `postgres`
+   - Port: `5432`
+   - Maintenance database: the value of `POSTGRES_DB`
+   - Username: the value of `POSTGRES_USER`
+   - Password: the value of `POSTGRES_PASSWORD`
+3. Save the server.
+
+Use `postgres` and `5432` because pgAdmin runs inside the Compose network. The
+host-published address `127.0.0.1:${POSTGRES_PORT}` is for host-side tools and is
+not the address pgAdmin uses to reach the database.
+
+The `pgadmin_data` volume preserves pgAdmin settings and saved server definitions.
+It is separate from the PostgreSQL data volume.
 
 ## Database migrations
 
