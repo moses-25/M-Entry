@@ -1,21 +1,37 @@
+# Shared PostgreSQL configuration.
+x-postgres: &postgres-base
+  image: "${POSTGRES_IMAGE:-postgres:16}"
+  restart: "${DOCKER_RESTART_POLICY:-unless-stopped}"
+  environment:
+    TZ: "UTC"
+    PGTZ: "UTC"
+    POSTGRES_DB: "${POSTGRES_DB:?POSTGRES_DB must be set in server/.env}"
+    POSTGRES_USER: "${POSTGRES_USER:?POSTGRES_USER must be set in server/.env}"
+    POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in server/.env}"
+  # Keep PostgreSQL server and logging timezones in UTC.
+  command:
+    - postgres
+    - -c
+    - timezone=UTC
+    - -c
+    - log_timezone=UTC
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+    interval: 5s
+    timeout: 5s
+    retries: 10
+    start_period: 5s
+
+# Application and database services.
 services:
   postgres:
-    image: "${POSTGRES_IMAGE:-postgres:16}"
-    restart: "${DOCKER_RESTART_POLICY:-unless-stopped}"
-    environment:
-      POSTGRES_DB: "${POSTGRES_DB:?POSTGRES_DB must be set in server/.env}"
-      POSTGRES_USER: "${POSTGRES_USER:?POSTGRES_USER must be set in server/.env}"
-      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in server/.env}"
+    <<: *postgres-base
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:${POSTGRES_CONTAINER_PORT:-5432}"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-      start_period: 5s
+    networks:
+      - m-entry-network
 
   api:
     build:
@@ -54,7 +70,15 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
+    networks:
+      - m-entry-network
 
 volumes:
+  # Preserve the existing named volume so database data survives the refactor.
   postgres_data:
     name: "${POSTGRES_DATA_VOLUME:-m_entry_postgres_data}"
+
+networks:
+  m-entry-network:
+    name: m-entry-network
+    driver: bridge
