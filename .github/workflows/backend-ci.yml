@@ -57,5 +57,15 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
 
+      - name: Create test environment file
+        run: |
+          printf '%s\n' \
+            "DATABASE_SOURCE=local" \
+            "DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/m_entry_test" \
+            "SUPABASE_DATABASE_URL=" \
+            "SECRET_KEY=ci-test-secret-key-0123456789abcdef" \
+            "ENVIRONMENT=testing" \
+            "DEBUG=true" > .env
+
       - name: Run test suite
         run: python -m unittest discover -s tests -t . -v
