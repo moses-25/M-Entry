@@ -79,7 +79,32 @@ services:
       retries: 5
       start_period: 10s
 
+  pgadmin:
+    # Optional browser UI; enable it with the "pgadmin" profile and reach PostgreSQL at postgres:5432.
+    profiles: ["pgadmin"]
+    # Use the official pgAdmin 4 image; PGADMIN_IMAGE can override the tag.
+    image: "${PGADMIN_IMAGE:-dpage/pgadmin4:9}"
+    container_name: "${PGADMIN_CONTAINER_NAME:-m_entry_pgadmin}"
+    restart: "${DOCKER_RESTART_POLICY:-unless-stopped}"
+    environment:
+      # Login credentials come from server/.env and must be set before enabling pgAdmin.
+      PGADMIN_DEFAULT_EMAIL: "${PGADMIN_DEFAULT_EMAIL:?PGADMIN_DEFAULT_EMAIL must be set in server/.env}"
+      PGADMIN_DEFAULT_PASSWORD: "${PGADMIN_DEFAULT_PASSWORD:?PGADMIN_DEFAULT_PASSWORD must be set in server/.env}"
+    ports:
+      # Expose pgAdmin on localhost only; PGADMIN_PORT is the host port (default 5050).
+      - "127.0.0.1:${PGADMIN_PORT:-5050}:${PGADMIN_CONTAINER_PORT:-80}"
+    volumes:
+      # Persist pgAdmin settings and saved server definitions, not PostgreSQL data.
+      - pgadmin_data:/var/lib/pgadmin
+    depends_on:
+      postgres:
+        # Start pgAdmin only after PostgreSQL is accepting connections.
+        condition: service_healthy
+
 volumes:
   # POSTGRES_DATA_VOLUME can override the volume name; m_entry_postgres_data is the default.
   postgres_data:
     name: "${POSTGRES_DATA_VOLUME:-m_entry_postgres_data}"
+  # Keep pgAdmin configuration separate from PostgreSQL data; override with PGADMIN_DATA_VOLUME.
+  pgadmin_data:
+    name: "${PGADMIN_DATA_VOLUME:-m_entry_pgadmin_data}"
