@@ -44,7 +44,11 @@ For backend environment configuration and the [SQLAlchemy ORM and Alembic migrat
 
 For the implemented User, Role, UserRole, Organization, and OrganizationMembership models, tables, constraints, and migration history, see the [User and Organization Database Schema](docs/architecture/user-organization-database-schema.md) document.
 
+For frontend API base URL and development proxy configuration, see the [Frontend Environment Configuration](client/docs/development/frontend-environment-configuration.md) guide.
+
 For the local Docker-based backend environment, see the [Docker Development Environment](docs/development/docker-development.md) guide.
+
+For Dockerized frontend development and production serving, see the [Frontend Docker Environment](client/docs/development/frontend-docker-environment.md) guide.
 
 Refer to the documentation directory for architecture decisions, requirements, diagrams, and development guidelines.
 

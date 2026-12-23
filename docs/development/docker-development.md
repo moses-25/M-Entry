@@ -3,7 +3,8 @@
 ## Purpose
 
 The Docker development environment runs the FastAPI backend and a local
-PostgreSQL database with Docker Compose. It gives every developer the same
+PostgreSQL database with Docker Compose. Optional frontend development and
+production profiles are also available. It gives every developer the same
 runtime without requiring a host Python environment or a separately installed
 PostgreSQL server.
 
@@ -24,9 +25,11 @@ browser-based view of the local PostgreSQL database.
 ## Prerequisites
 
 - Docker Engine with the `docker compose` plugin (Compose v2).
-- Ports `8000` and `5432` available on the host, unless you change `API_PORT`
-  or `POSTGRES_PORT` in `server/.env`. pgAdmin additionally uses port `5050`
-  unless you change `PGADMIN_PORT`.
+- Ports `8000`, `5432`, `5173`, and `8080` available on the host, unless you
+  change `API_PORT`, `POSTGRES_PORT`, `FRONTEND_DEV_PORT`, or `FRONTEND_PORT`
+  in `server/.env`. Port `5173` is for frontend development and port `8080` is
+  for production frontend serving. pgAdmin additionally uses port `5050` unless
+  you change `PGADMIN_PORT`.
 
 Check the installed versions:
 
@@ -164,6 +167,38 @@ starts. The API is available at `http://127.0.0.1:8000`.
 All Compose commands in this guide use `--env-file server/.env` so Compose
 reads the same environment file from the repository root. You can omit the flag
 only if the required variables are exported in your shell.
+
+## Frontend Docker profiles
+
+The frontend is available through two opt-in Compose profiles. They use the same
+`postgres` and `api` services and default Compose network, and do not change the
+default backend-only workflow.
+
+Start the Vite development server with hot module replacement:
+
+```bash
+docker compose --env-file server/.env --profile frontend-dev up --build frontend-dev
+```
+
+Open `http://127.0.0.1:5173`, or use `FRONTEND_DEV_PORT` from `server/.env`.
+Docker development proxies `/api` to `http://api:8000` through the Node-side
+`DEV_API_PROXY_TARGET` variable.
+
+Build and serve the production frontend with Nginx:
+
+```bash
+docker compose --env-file server/.env --profile frontend up --build -d frontend
+```
+
+Open `http://127.0.0.1:8080`, or use `FRONTEND_PORT` from `server/.env`. The
+production Nginx server serves the SPA with fallback and static asset caching,
+and reverse-proxies `/api` to `http://api:8000` with the prefix stripped.
+
+Both frontend profiles publish container ports on localhost only and wait for the
+API health check. See the
+[Frontend Docker Environment](../../client/docs/development/frontend-docker-environment.md)
+guide for environment variables, rebuild/cleanup commands, behavior details, and
+deployment notes.
 
 ## Optional pgAdmin browser UI
 
@@ -440,7 +475,8 @@ not query PostgreSQL.
 
 ### A host port is already in use
 
-Change `API_PORT` or `POSTGRES_PORT` in `server/.env`, then restart:
+Change `API_PORT`, `POSTGRES_PORT`, `FRONTEND_DEV_PORT`, or `FRONTEND_PORT` in
+`server/.env`, then restart the relevant services:
 
 ```bash
 docker compose --env-file server/.env up -d

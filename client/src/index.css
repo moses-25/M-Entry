@@ -1,111 +1,241 @@
-:root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+/* ============================================================
+   M-Entry global stylesheet
+   Load order:
+   1. Google Fonts (Barlow Condensed + Space Grotesk)
+   2. Tailwind CSS v4 base
+   3. @theme  — design token definitions
+   4. @layer base — global HTML defaults
+   ============================================================ */
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
+/* ----------------------------------------------------------
+   1. Font loading
+   Only the weights actually used by the design system are
+   requested. font-display=swap prevents invisible text while the
+   external stylesheet and fonts load; the stylesheet request itself
+   can still block initial rendering until it resolves.
+   ---------------------------------------------------------- */
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap');
 
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+/* ----------------------------------------------------------
+   2. Tailwind CSS v4
+   ---------------------------------------------------------- */
+@import "tailwindcss";
 
-  @media (max-width: 1024px) {
+/* ----------------------------------------------------------
+   3. Design tokens
+   All brand values live here. Components consume these tokens
+   through Tailwind utilities (bg-(--color-surface-primary),
+   text-(--color-text-primary), etc.) or plain CSS var().
+   Never scatter raw hex values in components.
+   ---------------------------------------------------------- */
+@theme {
+  /* --- Brand colours --- */
+  --color-brand-midnight: #030407;
+  --color-brand-cobalt:   #1558C9;
+  --color-brand-lime:     #D4FF24;
+
+  /* --- Text colours --- */
+  --color-text-primary:   #F4F4F5;
+  --color-text-inverse:   #030407;
+  --color-text-muted:     #A1A1AA;
+  --color-white:          #FFFFFF;
+
+  /* --- Surface colours --- */
+  --color-surface-primary: #030407;
+  --color-surface-card:    #111318;
+  --color-surface-raised:  #181A20;
+  --color-border-subtle:   #292B31;
+
+  /* --- Semantic state colours --- */
+  --color-success:            #22C55E;
+  --color-warning:            #F59E0B;
+  --color-danger:             #EF4444;
+  --color-info:               #3B82F6;
+
+  /* Danger interactive surfaces (button) */
+  --color-danger-surface:     #B91C1C;
+  --color-danger-hover:       #991B1B;
+  --color-danger-active:      #7F1D1D;
+
+  /* Danger badge */
+  --color-danger-badge-bg:    #3B0A0A;
+  --color-danger-badge-text:  #FCA5A5;
+
+  /* Semantic text on state backgrounds */
+  --color-success-text:       #052E16;
+  --color-warning-text:       #451A03;
+  --color-danger-text:        #450A0A;
+
+  /* Hover/active surfaces for primary button */
+  --color-lime-hover:         #C2EE1E;
+  --color-lime-active:        #B8E01A;
+
+  /* Hover border for secondary button */
+  --color-cobalt-hover:       #1E6FE8;
+
+  /* --- Typography families --- */
+  --font-display: "Barlow Condensed", "Arial Narrow", Arial, sans-serif;
+  --font-body:    "Space Grotesk", system-ui, sans-serif;
+
+  /* --- Type scale --- */
+  --text-xs:   0.75rem;    /* 12px */
+  --text-sm:   0.875rem;   /* 14px */
+  --text-base: 1rem;       /* 16px */
+  --text-lg:   1.125rem;   /* 18px */
+  --text-xl:   1.25rem;    /* 20px */
+  --text-2xl:  1.5rem;     /* 24px */
+  --text-3xl:  1.875rem;   /* 30px */
+  --text-4xl:  2.25rem;    /* 36px */
+  --text-5xl:  3rem;       /* 48px */
+  --text-6xl:  3.75rem;    /* 60px */
+  --text-7xl:  4.5rem;     /* 72px */
+
+  /* --- Spacing scale --- */
+  --spacing-0:  0;
+  --spacing-1:  0.25rem;
+  --spacing-2:  0.5rem;
+  --spacing-3:  0.75rem;
+  --spacing-4:  1rem;
+  --spacing-5:  1.25rem;
+  --spacing-6:  1.5rem;
+  --spacing-8:  2rem;
+  --spacing-10: 2.5rem;
+  --spacing-12: 3rem;
+  --spacing-16: 4rem;
+  --spacing-20: 5rem;
+  --spacing-24: 6rem;
+
+  /* --- Border radii --- */
+  --radius-none: 0;
+  --radius-sm:   0.125rem;
+  --radius-md:   0.375rem;
+  --radius-lg:   0.5rem;
+  --radius-xl:   0.75rem;
+  --radius-full: 9999px;
+
+  /* --- Shadows --- */
+  --shadow-sm:  0 1px 2px 0 rgb(0 0 0 / 0.4);
+  --shadow-md:  0 4px 6px -1px rgb(0 0 0 / 0.5), 0 2px 4px -2px rgb(0 0 0 / 0.3);
+  --shadow-lg:  0 10px 15px -3px rgb(0 0 0 / 0.6), 0 4px 6px -4px rgb(0 0 0 / 0.3);
+
+  /* --- Transition durations --- */
+  --duration-fast:     150ms;
+  --duration-base:     200ms;
+  --duration-slow:     300ms;
+
+  /* --- Transition easing --- */
+  --ease-default:      ease;
+  --ease-in:           ease-in;
+  --ease-out:          ease-out;
+
+  /* --- Focus ring --- */
+  --focus-ring-color:  #D4FF24;
+  --focus-ring-offset: 2px;
+  --focus-ring-width:  2px;
+
+  /* --- Layout --- */
+  --container-max:     1280px;
+  --container-padding: 1.5rem;
+
+  /* --- Badge variant surfaces --- */
+  --color-lime-badge-bg:      #1A2200;
+  --color-lime-badge-border:  #3A5500;
+  --color-cobalt-badge-bg:    #061238;
+  --color-cobalt-badge-text:  #6B9EFF;
+}
+
+/* ----------------------------------------------------------
+   4. Global base styles
+   ---------------------------------------------------------- */
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html {
     font-size: 16px;
-  }
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
+    scroll-behavior: smooth;
   }
 
-  #social .button-icon {
-    filter: invert(1) brightness(2);
+  /* Respect reduced-motion preferences */
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
-}
 
-body {
-  margin: 0;
-}
-
-#root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-}
-
-h1,
-h2 {
-  font-family: var(--heading);
-  font-weight: 500;
-  color: var(--text-h);
-}
-
-h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
+  body {
+    margin: 0;
+    background-color: var(--color-surface-primary);
+    color: var(--color-text-primary);
+    font-family: var(--font-body);
+    font-size: var(--text-base);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
-}
-h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
+
+  #root {
+    min-height: 100svh;
+    display: flex;
+    flex-direction: column;
   }
-}
-p {
-  margin: 0;
-}
 
-code,
-.counter {
-  font-family: var(--mono);
-  display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
-}
+  /* Consistent visible focus ring across all interactive elements */
+  :focus-visible {
+    outline: var(--focus-ring-width) solid var(--focus-ring-color);
+    outline-offset: var(--focus-ring-offset);
+  }
 
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
+  /* Headings use the display font */
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-display);
+    font-weight: 800;
+    line-height: 1.1;
+    letter-spacing: -0.01em;
+    color: var(--color-white);
+    margin: 0;
+  }
+
+  p {
+    margin: 0;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  a:hover {
+    text-decoration: underline;
+  }
+
+  img,
+  video {
+    max-width: 100%;
+    display: block;
+  }
+
+  button {
+    font-family: var(--font-body);
+    cursor: pointer;
+  }
+
+  input,
+  textarea,
+  select {
+    font-family: var(--font-body);
+    font-size: var(--text-base);
+  }
 }
