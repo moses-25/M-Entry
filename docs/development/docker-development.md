@@ -10,8 +10,12 @@ PostgreSQL server.
 
 This setup runs the FastAPI backend with a local PostgreSQL database and includes
 the asynchronous SQLAlchemy engine, a reusable session factory, the FastAPI
-database session dependency, and a database readiness endpoint. It does not define
-domain models, apply migrations automatically, or add authentication, Redis, or
+database session dependency, and a database readiness endpoint. The backend
+defines the implemented `User`, `Role`, `UserRole`, `Organization`, and
+`OrganizationMembership` models for the `users`, `roles`, `user_roles`,
+`organizations`, and `organization_members` tables, together with reviewed
+Alembic migrations. Docker Compose does not apply those migrations automatically
+when containers start, and the stack does not add authentication, Redis, or
 Celery. `/health` remains a lightweight liveness endpoint, while `/ready` verifies
 database connectivity.
 
@@ -244,18 +248,25 @@ It is separate from the PostgreSQL data volume.
 ## Database migrations
 
 Alembic is configured in the backend under `server/alembic.ini` and
-`server/migrations/`, and the initial empty baseline migration exists in
-`server/migrations/versions/`. Docker Compose starts PostgreSQL and the API but
-does not automatically run Alembic migrations when the containers start: the
-Compose configuration has no migration service or API startup hook.
+`server/migrations/`. The migration directory contains the empty baseline
+`f9b0b7e24790`, the schema migration `82fa28a30bcf` that creates the five
+implemented application tables (`users`, `roles`, `user_roles`, `organizations`,
+and `organization_members`), and the role-seed migration `9a8e0b7390e1` that
+inserts the four initial system roles. Docker Compose starts PostgreSQL and the
+API but does not automatically run Alembic migrations when the containers start:
+the Compose configuration has no migration service or API startup hook.
 
 After the local PostgreSQL service is healthy, run the host-side migration
-workflow from the repository root or `server/` as described in the
+workflow manually from the repository root or `server/` as described in the
 [Migration command reference](environment-configuration.md#migration-command-reference).
-Host-side commands use the host-accessible database address from `server/.env`
-(`127.0.0.1` and `POSTGRES_PORT` for local Docker PostgreSQL), not the container's
-`postgres` service hostname. Confirm that `DATABASE_SOURCE` selects the intended
-database before applying or downgrading migrations.
+For a new local database, `alembic upgrade head` applies the full chain and
+creates the tables and seeded roles. Review the downgrade guards before running
+`alembic downgrade`: the schema downgrade refuses to drop populated application
+tables, and the role-seed downgrade refuses to remove canonical roles referenced
+by `user_roles`. Host-side commands use the host-accessible database address
+from `server/.env` (`127.0.0.1` and `POSTGRES_PORT` for local Docker PostgreSQL),
+not the container's `postgres` service hostname. Confirm that `DATABASE_SOURCE`
+selects the intended database before applying or downgrading migrations.
 
 ## Checking service status, liveness, and readiness
 

@@ -4,14 +4,16 @@
 **Related Parent Issue:** #196\
 **Sprint:** 06\
 **Status:** Approved\
-**Version:** 1.0\
-**Last Updated:** 2026-12-19\
+**Implementation Status:** Implemented in Sprint 06\
+**Version:** 1.1\
+**Last Updated:** 2026-12-23\
 **Prepared By:** Moses Otieno Ochieng
 
 ## 1. Purpose and Scope
 
 This document records the approved database design for the initial User and
-Organization models in M-Entry. It is the design source for issues #198 to #202:
+Organization models in M-Entry and documents the database and ORM behavior
+implemented for issues #198 to #202:
 
 - User
 - System-level Role
@@ -19,10 +21,12 @@ Organization models in M-Entry. It is the design source for issues #198 to #202:
 - Organization
 - Organization membership
 
-The design covers attributes, keys, relationships, constraints, indexes,
-statuses, deletion behavior, role seeding, and migration safety. It does not
-implement ORM models, migrations, authentication, authorization, or API
-endpoints.
+The original design covered attributes, keys, relationships, constraints, indexes,
+statuses, deletion behavior, role seeding, and migration safety. The approved
+design decisions in Section 3 remain authoritative. Sections 5 to 9 now distinguish
+that design from the implemented ORM models, tables, constraints, indexes, and
+Alembic revisions. The implementation does not include authentication,
+authorization, or API endpoints.
 
 The design preserves the existing M-Entry architecture: SQLAlchemy 2.x with the
 shared declarative Base, asynchronous PostgreSQL sessions, Alembic migrations,
@@ -142,6 +146,24 @@ described above.
 
 ## 5. Model Responsibilities and Schema
 
+### 5.0 Implemented model registry
+
+All five models inherit from the shared declarative `Base` in
+`server/app/db/base.py` and are explicitly exported through
+`server/app/models/__init__.py` so Alembic discovers them in `Base.metadata`.
+
+| Model | Module | Table | Primary key | Primary-key generation |
+| --- | --- | --- | --- | --- |
+| `User` | `server/app/models/user.py` | `users` | `user_id` (`pk_users`) | UUID generated in Python with `uuid.uuid4` |
+| `Role` | `server/app/models/role.py` | `roles` | `role_id` (`pk_roles`) | Integer autoincrement |
+| `UserRole` | `server/app/models/user_role.py` | `user_roles` | `user_role_id` (`pk_user_roles`) | UUID generated in Python with `uuid.uuid4` |
+| `Organization` | `server/app/models/organization.py` | `organizations` | `organization_id` (`pk_organizations`) | UUID generated in Python with `uuid.uuid4` |
+| `OrganizationMembership` | `server/app/models/organization_membership.py` | `organization_members` | `membership_id` (`pk_organization_members`) | UUID generated in Python with `uuid.uuid4` |
+
+UUID primary keys use SQLAlchemy `Uuid(as_uuid=True)`. They do not have a
+database-side default; inserts through the ORM receive the Python-generated UUID.
+Timestamp columns use `DateTime(timezone=True)`.
+
 ### 5.1 User
 
 **Responsibility:** Represents an individual platform account, identity details,
@@ -154,21 +176,32 @@ Table: `users`
 | `user_id` | `UUID` | Primary key |
 | `first_name` | `VARCHAR(100)` | Not null |
 | `last_name` | `VARCHAR(100)` | Not null |
-| `email` | `VARCHAR(255)` | Not null; lowercase; unique |
-| `phone_number` | `VARCHAR(20)` | Not null; normalized; unique |
-| `password_hash` | `VARCHAR(255)` | Not null; passwords are never stored as plaintext |
+| `email` | `VARCHAR(255)` | Not null; unique; database lowercase check |
+| `phone_number` | `VARCHAR(20)` | Not null; unique; no normalization or format check |
+| `password_hash` | `VARCHAR(255)` | Not null; credential hash field; hashing workflow not implemented |
 | `account_status` | `VARCHAR(30)` | Not null; default `ACTIVE`; check `ACTIVE`, `SUSPENDED`, `DEACTIVATED` |
-| `email_verified_at` | `TIMESTAMPTZ` | Nullable |
-| `created_at` | `TIMESTAMPTZ` | Not null |
-| `updated_at` | `TIMESTAMPTZ` | Not null; updated on modification |
+| `email_verified_at` | `TIMESTAMPTZ` | Nullable; no verification workflow implemented |
+| `created_at` | `TIMESTAMPTZ` | Not null; server default `now()` |
+| `updated_at` | `TIMESTAMPTZ` | Not null; server default `now()`; ORM `onupdate` only |
 
-Email is normalized to lowercase before storage and uniqueness checks. A
-database check such as `email = lower(email)` is recommended to enforce the
-approved storage rule.
+**Implemented behavior:** `user_id` is generated in Python as a UUID.
+`account_status` has both a Python default and database server default of
+`ACTIVE`. `created_at` and `updated_at` have server defaults of `now()`;
+`updated_at` also uses SQLAlchemy ORM `onupdate=func.now()`. It is not maintained
+by a database trigger, so updates performed outside the ORM do not trigger that
+ORM-side behavior.
 
-Phone numbers are normalized before storage and uniqueness checks. E.164 is the
-recommended canonical format unless a different project-wide format is approved
-before implementation.
+Email lowercase storage is enforced by the database check
+`ck_users_email_lowercase` (`email = lower(email)`), and `email` has unique
+constraint `uq_users_email`. No application-level model normalizer is implemented
+in Sprint 06; callers must provide lowercase email values or the database check
+rejects them.
+
+Phone numbers are mandatory and unique through `uq_users_phone_number`. Phone
+normalization and E.164 format validation are approved application-level
+expectations but are **not implemented** in the current model, database
+constraint, or application workflow. The database enforces only non-null
+uniqueness on `VARCHAR(20)` values.
 
 `email_verified_at` is retained from the database design for future
 compatibility. No email-verification workflow is implemented in Sprint 06.
@@ -185,13 +218,16 @@ Table: `roles`
 | `role_id` | `INTEGER` | Primary key; documented UUID exception |
 | `role_name` | `VARCHAR(50)` | Not null; unique |
 | `description` | `TEXT` | Nullable |
-| `created_at` | `TIMESTAMPTZ` | Not null |
+| `created_at` | `TIMESTAMPTZ` | Not null; server default `now()` |
 
 `role_id` is an integer by project database convention. All other primary keys in
-this design are UUIDs.
+this design are UUIDs. The implemented table has unique constraint
+`uq_roles_role_name` on `role_name`.
 
-The four approved roles are inserted by the issue #200 data migration. Role
-records must not contain organization or event scope.
+The four approved roles are inserted by the role-seed migration
+`9a8e0b7390e1`. Role records do not contain organization or event scope. The role
+catalogue is not constrained to only those four names; future roles can be added
+without changing the check constraints.
 
 ### 5.3 UserRole
 
@@ -205,9 +241,12 @@ Table: `user_roles`
 | `user_role_id` | `UUID` | Primary key |
 | `user_id` | `UUID` | Foreign key to `users.user_id`; not null |
 | `role_id` | `INTEGER` | Foreign key to `roles.role_id`; not null |
-| `assigned_at` | `TIMESTAMPTZ` | Not null; default current timestamp |
+| `assigned_at` | `TIMESTAMPTZ` | Not null; server default `now()` |
 
-Unique constraint: `(user_id, role_id)`.
+Unique constraint: `uq_user_roles_user_id_role_id` on `(user_id, role_id)`.
+`assigned_at` has server default `now()`. Both foreign keys use
+`ON DELETE CASCADE`, and `role_id` has non-unique index
+`ix_user_roles_role_id`.
 
 ### 5.4 Organization
 
@@ -221,19 +260,30 @@ Table: `organizations`
 | `organization_id` | `UUID` | Primary key |
 | `organization_name` | `VARCHAR(255)` | Not null |
 | `description` | `TEXT` | Nullable |
-| `contact_email` | `VARCHAR(255)` | Nullable; lowercase when present |
-| `contact_phone` | `VARCHAR(20)` | Nullable; normalized when present |
+| `contact_email` | `VARCHAR(255)` | Nullable; no lowercase check or unique constraint |
+| `contact_phone` | `VARCHAR(20)` | Nullable; no normalization or format check |
 | `status` | `VARCHAR(30)` | Not null; default `ACTIVE`; check `ACTIVE`, `SUSPENDED`, `DEACTIVATED` |
-| `created_at` | `TIMESTAMPTZ` | Not null |
-| `updated_at` | `TIMESTAMPTZ` | Not null; updated on modification |
+| `created_at` | `TIMESTAMPTZ` | Not null; server default `now()` |
+| `updated_at` | `TIMESTAMPTZ` | Not null; server default `now()`; ORM `onupdate` only |
 
-`organization_name` is not unique unless a separate requirement is approved.
+`organization_name` is not unique; the implemented table has no unique constraint
+on that column.
 
-`contact_email` is an organization contact field, not an account identity. It is
-stored lowercase when present but is not subject to the account-email uniqueness
-rule.
+`contact_email` is an organization contact field, not an account identity. The
+approved design expects lowercase storage when present, but the implemented
+model/database has **no** lowercase check, normalizer, or uniqueness constraint
+for `contact_email`. It is nullable `VARCHAR(255)`. `contact_phone` is nullable
+`VARCHAR(20)` with no implemented normalization or format check.
 
-Organization `type` and `slug` are excluded from the initial schema.
+Organization `type` and `slug` are excluded from the implemented schema. There is
+no `owner_user_id` column.
+
+The implemented columns are `organization_id`, `organization_name`, `description`,
+`contact_email`, `contact_phone`, `status`, `created_at`, and `updated_at`.
+`status` has Python and database server defaults of `ACTIVE` and check constraint
+`ck_organizations_status`. `created_at` and `updated_at` have server defaults of
+`now()`; `updated_at` has SQLAlchemy ORM `onupdate=func.now()` and no database
+trigger.
 
 ### 5.5 OrganizationMembership
 
@@ -252,12 +302,27 @@ Table: `organization_members`
 | `membership_status` | `VARCHAR(30)` | Not null; default `ACTIVE`; check `ACTIVE`, `SUSPENDED`, `REMOVED` |
 | `joined_at` | `TIMESTAMPTZ` | Not null; preserved on reactivation |
 
-Unique constraint: `(organization_id, user_id)`.
+Unique constraint: `uq_organization_members_organization_id_user_id` on
+`(organization_id, user_id)`. `organization_role` is required with no default and
+is checked by `ck_organization_members_organization_role`.
+`membership_status` has Python and database server defaults of `ACTIVE` and check
+constraint `ck_organization_members_membership_status`. `joined_at` has server
+default `now()`. Both foreign keys use `ON DELETE CASCADE`; `user_id` has
+non-unique index `ix_organization_members_user_id`.
 
 There is no `is_active` boolean. `membership_status` is authoritative.
 
 There is no `owner_user_id`. An Owner is a membership whose
-`organization_role` is `OWNER`.
+`organization_role` is `OWNER`. The unique constraint is on
+`(organization_id, user_id)`, not on organization role, so multiple `OWNER`
+memberships are allowed in one organization and one user may belong to multiple
+organizations.
+
+The implemented `OrganizationMembership.reactivate(organization_role=None)`
+method sets `membership_status` to `ACTIVE` and, when supplied, changes
+`organization_role` on the existing row. It preserves the row's original
+`joined_at` value and does not insert a new membership row. The same database
+checks apply when the updated row is flushed.
 
 ## 6. Relationships and Cardinalities
 
@@ -269,6 +334,13 @@ There is no `owner_user_id`. An Owner is a membership whose
 | UserRole to Role | Many-to-one | Each assignment grants one system role |
 | OrganizationMembership to User | Many-to-one | Each membership belongs to one user |
 | OrganizationMembership to Organization | Many-to-one | Each membership belongs to one organization |
+
+The ORM implements these relationships through `User.role_assignments`,
+`Role.user_assignments`, `UserRole.user`, `UserRole.role`,
+`User.organization_memberships`, `Organization.memberships`,
+`OrganizationMembership.organization`, and `OrganizationMembership.user`.
+Collection relationships use `cascade="all, delete-orphan"` and
+`passive_deletes=True`; database foreign keys use `ON DELETE CASCADE`.
 
 ```mermaid
 erDiagram
@@ -329,60 +401,61 @@ erDiagram
 
 ### 7.1 Unique constraints
 
-| Constraint | Purpose |
-| --- | --- |
-| `users.email` | Unique account email |
-| `users.phone_number` | Unique mandatory phone number |
-| `roles.role_name` | Unique role catalogue name |
-| `user_roles (user_id, role_id)` | Prevent duplicate role assignment |
-| `organization_members (organization_id, user_id)` | Prevent duplicate membership |
+| Implemented constraint | Columns | Purpose |
+| --- | --- | --- |
+| `uq_users_email` | `users.email` | Unique account email |
+| `uq_users_phone_number` | `users.phone_number` | Unique mandatory phone number |
+| `uq_roles_role_name` | `roles.role_name` | Unique role catalogue name |
+| `uq_user_roles_user_id_role_id` | `user_roles (user_id, role_id)` | Prevent duplicate role assignment |
+| `uq_organization_members_organization_id_user_id` | `organization_members (organization_id, user_id)` | Prevent duplicate membership |
 
-Do not add a unique constraint on `organization_name`, organization
-`contact_email`, or `(organization_id, organization_role)`. Multiple Owners are
-allowed and the other fields have no approved uniqueness rule.
+The unique constraints are backed by unique indexes in PostgreSQL. Do not add a
+unique constraint on `organization_name`, organization `contact_email`, or
+`(organization_id, organization_role)`. Multiple Owners are allowed and the
+other fields have no approved uniqueness rule.
 
 ### 7.2 Check constraints
 
-| Constraint | Valid values |
+| Implemented constraint | Table and check |
 | --- | --- |
-| `users.account_status` | `ACTIVE`, `SUSPENDED`, `DEACTIVATED` |
-| `users.email` lowercase rule | `email = lower(email)` recommended |
-| `organizations.status` | `ACTIVE`, `SUSPENDED`, `DEACTIVATED` |
-| `organization_members.organization_role` | `OWNER`, `MANAGER` |
-| `organization_members.membership_status` | `ACTIVE`, `SUSPENDED`, `REMOVED` |
+| `ck_users_account_status` | `users.account_status IN ('ACTIVE', 'SUSPENDED', 'DEACTIVATED')` |
+| `ck_users_email_lowercase` | `users.email = lower(users.email)` |
+| `ck_organizations_status` | `organizations.status IN ('ACTIVE', 'SUSPENDED', 'DEACTIVATED')` |
+| `ck_organization_members_organization_role` | `organization_members.organization_role IN ('OWNER', 'MANAGER')` |
+| `ck_organization_members_membership_status` | `organization_members.membership_status IN ('ACTIVE', 'SUSPENDED', 'REMOVED')` |
 
-Check constraints must be explicitly named because the shared naming convention
-uses `ck_%(table_name)s_%(constraint_name)s` in `server/app/db/base.py`.
+Check constraints are explicitly named because the shared naming convention in
+`server/app/db/base.py` uses `ck_%(table_name)s_%(constraint_name)s`. There is no
+implemented check constraint for phone format, organization contact email
+lowercase storage, organization contact phone normalization, or restricting
+`roles.role_name` to the four seeded names.
 
 ### 7.3 Indexes
 
-| Index | Purpose |
+| Implemented index or constraint-backed index | Columns / purpose |
 | --- | --- |
-| Unique index on `users.email` | Account identity lookup and duplicate prevention |
-| Unique index on `users.phone_number` | Phone lookup and duplicate prevention |
-| Unique index on `roles.role_name` | Role catalogue lookup |
-| Unique index on `user_roles (user_id, role_id)` | Duplicate prevention; also covers `user_id` lookups |
-| Index on `user_roles.role_id` | Reverse lookup of users by role |
-| Unique index on `organization_members (organization_id, user_id)` | Duplicate prevention; also covers `organization_id` lookups |
-| Index on `organization_members.user_id` | User-centric membership lookup |
+| `uq_users_email` | Unique account email lookup and duplicate prevention |
+| `uq_users_phone_number` | Unique phone lookup and duplicate prevention |
+| `uq_roles_role_name` | Unique role catalogue lookup |
+| `uq_user_roles_user_id_role_id` | Duplicate role-assignment prevention; also covers `user_id` lookups |
+| `ix_user_roles_role_id` | Non-unique reverse lookup of users by role |
+| `uq_organization_members_organization_id_user_id` | Duplicate membership prevention; also covers `organization_id` lookups |
+| `ix_organization_members_user_id` | Non-unique user-centric membership lookup |
 
-No additional indexes are required by the approved design.
+No additional indexes are implemented.
 
 ### 7.4 Foreign-key deletion behavior
 
-| Foreign key | Behavior |
-| --- | --- |
-| `user_roles.user_id` | `ON DELETE CASCADE` |
-| `user_roles.role_id` | `ON DELETE CASCADE` |
-| `organization_members.user_id` | `ON DELETE CASCADE` |
-| `organization_members.organization_id` | `ON DELETE CASCADE` |
+| Implemented foreign-key constraint | Foreign key | On delete |
+| --- | --- | --- |
+| `fk_user_roles_user_id_users` | `user_roles.user_id` → `users.user_id` | `CASCADE` |
+| `fk_user_roles_role_id_roles` | `user_roles.role_id` → `roles.role_id` | `CASCADE` |
+| `fk_organization_members_user_id_users` | `organization_members.user_id` → `users.user_id` | `CASCADE` |
+| `fk_organization_members_organization_id_organizations` | `organization_members.organization_id` → `organizations.organization_id` | `CASCADE` |
 
-The cascade behavior follows the approved database design in Diagram 08. These
-are association rows and have no meaning without their parent records.
-
-Normal business removal of a membership uses `membership_status = 'REMOVED'`
-and does not delete the row. Cascades apply only to actual hard deletion of a
-parent record.
+These are association rows and have no meaning without their parent records.
+The cascades apply when a parent row is hard-deleted. Normal business removal of
+a membership uses `membership_status = 'REMOVED'` and does not delete the row.
 
 Future event, order, payment and audit tables must use restrictive deletion
 rules where historical records must be preserved.
@@ -391,56 +464,81 @@ rules where historical records must be preserved.
 
 ### 8.1 Email
 
-- Account emails are mandatory, stored lowercase and unique.
-- The application must normalize email values before persistence.
-- A database check should enforce lowercase storage for `users.email`.
-- Organization contact email is stored lowercase when present but is not an
-  account identity and is not unique.
+- Account emails are mandatory, unique through `uq_users_email`, and required by
+  `ck_users_email_lowercase` to equal `lower(email)`.
+- No application-level normalization workflow is implemented in Sprint 06.
+  Callers must store lowercase values; PostgreSQL rejects mixed-case account
+  emails through the check constraint.
+- Organization `contact_email` is nullable and has no lowercase constraint or
+  uniqueness constraint. Lowercase storage when present remains an approved
+  application-level expectation, not database-enforced behavior.
 
 ### 8.2 Phone
 
-- Phone numbers are mandatory for users and unique.
-- Phone numbers must be normalized before persistence and uniqueness checks.
-- E.164 is the recommended canonical format.
-- Organization contact phone numbers are normalized when present.
+- User phone numbers are mandatory and unique through `uq_users_phone_number`.
+- Phone normalization and E.164 validation are not implemented in the model,
+  database, or current application workflow. The column stores `VARCHAR(20)`.
+- Organization `contact_phone` is nullable and has no implemented normalization
+  or format constraint.
 
 ### 8.3 Statuses
 
-- User account statuses: `ACTIVE`, `SUSPENDED`, `DEACTIVATED`.
-- Organization statuses: `ACTIVE`, `SUSPENDED`, `DEACTIVATED`.
-- Organization membership statuses: `ACTIVE`, `SUSPENDED`, `REMOVED`.
-- Organization roles: `OWNER`, `MANAGER`.
-- System roles: `ADMINISTRATOR`, `ORGANIZER`, `ATTENDEE`, `USHER`.
+- User account statuses: `ACTIVE`, `SUSPENDED`, `DEACTIVATED`, checked by
+  `ck_users_account_status`.
+- Organization statuses: `ACTIVE`, `SUSPENDED`, `DEACTIVATED`, checked by
+  `ck_organizations_status`.
+- Organization membership statuses: `ACTIVE`, `SUSPENDED`, `REMOVED`, checked by
+  `ck_organization_members_membership_status`.
+- Organization roles: `OWNER`, `MANAGER`, checked by
+  `ck_organization_members_organization_role`.
+- System roles: catalogued and seeded as `ADMINISTRATOR`, `ORGANIZER`, `ATTENDEE`,
+  and `USHER`; the table does not constrain future role names.
 
 Status transitions and authorization decisions are application behavior and are
-outside this schema design.
+outside this schema implementation.
 
-## 9. Alembic Migration Plan and Safety
+## 9. Alembic Migration History and Safety
 
-### 9.1 Schema migration
+The implemented Alembic revision chain is linear:
 
-Issue #200 must create the five tables after the existing empty baseline revision
-`f9b0b7e24790`.
+```text
+<base> -> f9b0b7e24790 -> 82fa28a30bcf -> 9a8e0b7390e1 (head)
+```
 
-The schema migration must include:
+| Revision | File | Purpose |
+| --- | --- | --- |
+| `f9b0b7e24790` | `f9b0b7e24790_initial_schema_baseline.py` | Empty initial baseline (`down_revision = None`) |
+| `82fa28a30bcf` | `82fa28a30bcf_create_user_and_organization_tables.py` | Creates the five application tables, constraints, and indexes |
+| `9a8e0b7390e1` | `9a8e0b7390e1_seed_system_roles.py` | Seeds the four initial system roles |
 
-- primary keys and foreign keys;
-- unique constraints;
-- check constraints;
-- indexes;
-- cascade behavior;
-- UUID and timestamp column types.
+### 9.1 Baseline revision
 
-The generated migration must be reviewed manually. The existing Alembic
-environment uses `compare_type=True` and `compare_server_default=False` in
-`server/migrations/env.py`, so server-side defaults require explicit review.
+The baseline revision `f9b0b7e24790` is intentionally empty: `down_revision` is
+`None`, and both `upgrade()` and `downgrade()` contain only `pass`. It
+establishes Alembic history and the `public.alembic_version` table without
+creating application tables.
 
-### 9.2 Role seed migration
+### 9.2 Schema migration
 
-The four system roles are seeded through an Alembic data migration under issue
-#200.
+Revision `82fa28a30bcf` creates the five implemented tables in dependency order
+and includes:
 
-Recommended seed values:
+- primary keys, foreign keys, unique constraints, check constraints, and indexes;
+- cascade behavior for the association foreign keys;
+- UUID columns and timezone-aware timestamp columns;
+- database server defaults for status columns and timestamps. Python-facing
+  defaults such as `default="ACTIVE"` and `default=uuid.uuid4` are declared on
+  the ORM mappings, not in this migration.
+
+Its `downgrade()` requires an online database connection. Before dropping
+anything, it rejects the downgrade if any of the five application tables contains
+data and reports the populated table names. If all five tables are empty, it
+drops the two explicit indexes and the tables in reverse dependency order.
+
+### 9.3 Role seed migration
+
+Revision `9a8e0b7390e1` seeds the following `roles` rows by `role_name`, never by
+hard-coded `role_id`, with `description` left null and `created_at = now()`:
 
 ```text
 ADMINISTRATOR
@@ -449,59 +547,46 @@ ATTENDEE
 USHER
 ```
 
-Seeding rules:
+The upgrade requires an online database connection. It queries for all four
+canonical names and refuses to proceed if any already exist; it does not silently
+skip or overwrite them. No database constraint restricts the role catalogue to
+those four names, so additional roles can be added later.
 
-- insert by `role_name`, not by hard-coded `role_id`;
-- use `created_at = now()`;
-- leave `description` null unless descriptions are separately approved;
-- before inserting, fail the upgrade if any of the four canonical role names
-  (`ADMINISTRATOR`, `ORGANIZER`, `ATTENDEE`, `USHER`) already exist; do not use
-  `ON CONFLICT DO NOTHING` or silently skip existing rows;
-- do not add a database constraint that prevents future roles.
+### 9.4 Guarded downgrade behavior
 
-The precondition establishes migration ownership: every canonical role row
-present after a successful upgrade was inserted by this migration, so the
-downgrade can safely target only those four rows.
+Both role-seed functions require an online connection.
 
-A separate data revision is recommended after the schema revision. If #200 uses
-one revision, perform the seed at the end of `upgrade()` and implement the same
-guarded behavior in `downgrade()`.
+**Role seed downgrade:** Before deleting anything, the downgrade checks whether
+any `user_roles` rows reference the four canonical role names. If references
+exist, it aborts and reports the referenced role names rather than silently
+deleting assignments through `ON DELETE CASCADE`. If no references exist, it
+deletes only the four canonical seeded role rows. Other role records, including
+roles added after the seed, are preserved.
 
-### 9.3 Downgrade safety
+**Schema downgrade:** As described in Section 9.2, the schema downgrade requires
+an online connection and refuses if any application table contains data. A full
+downgrade therefore runs the seed downgrade before the schema downgrade, and the
+schema tables are dropped only when empty.
 
-Two safety rules apply to the role seed migration.
+Alembic's migration environment loads `Base.metadata` from
+`server/migrations/env.py` with `compare_type=True`,
+`compare_server_default=False`, and `include_schemas=False`. Server-side defaults
+therefore require manual review during autogeneration.
 
-**Rule 1: Do not delete role assignments through an unsafe downgrade.**
+### 9.5 SQLAlchemy and Alembic compatibility
 
-Before deleting seeded roles, check whether any `user_roles` rows reference them.
-If references exist, abort the downgrade with a clear error. Do not rely on the
-`ON DELETE CASCADE` behavior to remove user-role assignments silently.
-
-**Rule 2: Delete only the four migration-inserted role rows.**
-
-The upgrade precondition guarantees that the four canonical role rows were
-inserted by this migration. After Rule 1 confirms that no `user_roles` rows
-reference them, delete only those four migration-inserted rows. Do not delete
-other role records, including roles added after the initial seed.
-
-On a full downgrade, run the data-seed downgrade before the schema downgrade.
-Then drop the tables in reverse dependency order.
-
-### 9.4 SQLAlchemy and Alembic compatibility
-
-- All models must inherit from the shared `Base` in `server/app/db/base.py`.
-- Models must be imported through `server/app/models/__init__.py` so Alembic sees
+- All five models inherit from the shared `Base` in `server/app/db/base.py`.
+- Models are imported through `server/app/models/__init__.py` so Alembic sees
   them in `Base.metadata`.
-- Keep model imports isolated from application configuration and engine
+- Model imports remain isolated from application configuration and engine
   construction, as required by the existing tests.
-- Use SQLAlchemy 2.x `Mapped` and `mapped_column` conventions.
-- Use `Uuid(as_uuid=True)` for UUID columns and `DateTime(timezone=True)` for
-  timestamp columns.
-- Explicitly name composite unique constraints because the existing `uq_`
-  naming convention includes only the first column.
-- Explicitly name check constraints because the existing `ck_` convention
-  requires a constraint name.
-- Do not modify the existing baseline migration or unrelated migration history.
+- Models use SQLAlchemy 2.x `Mapped` and `mapped_column` conventions.
+- UUID columns use `Uuid(as_uuid=True)` with Python `uuid.uuid4` defaults for
+  model primary keys; timestamp columns use `DateTime(timezone=True)`.
+- Composite unique constraints and check constraints are explicitly named because
+  the shared naming convention requires explicit names for those constraints.
+- Do not modify the empty baseline revision or unrelated migration history when
+  adding future revisions.
 
 ## 10. Implementation Sequence
 
@@ -515,8 +600,10 @@ Then drop the tables in reverse dependency order.
 
 ## 11. Out of Scope
 
-- ORM model implementation
-- Alembic migration implementation
+The original design excluded ORM model implementation and Alembic migration
+implementation; those are now implemented under issues #198 to #201 and
+documented above. The following remain outside the Sprint 06 implementation:
+
 - Password hashing
 - Authentication and JWT handling
 - Authorization and permission evaluation
@@ -551,9 +638,10 @@ database conventions. This document is authoritative for the Sprint 06 models.
 | Design Reference | ME-S6-01-01 / Issue #197 |
 | Related Parent | Issue #196 |
 | Sprint | 06 |
-| Version | 1.0 |
+| Version | 1.1 |
 | Status | Approved |
+| Implementation Status | Implemented in Sprint 06 |
 | Prepared By | Moses Otieno Ochieng |
-| Last Updated | 2026-12-19 |
+| Last Updated | 2026-12-23 |
 
 **End of Document**
