@@ -101,6 +101,58 @@ services:
         # Start pgAdmin only after PostgreSQL is accepting connections.
         condition: service_healthy
 
+  frontend-dev:
+    profiles: ["frontend-dev"]
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+      target: development
+    restart: "${DOCKER_RESTART_POLICY:-unless-stopped}"
+    environment:
+      DEV_API_PROXY_TARGET: "http://api:8000"
+      DEV_HMR_CLIENT_PORT: "${FRONTEND_DEV_PORT:-5173}"
+    ports:
+      - "127.0.0.1:${FRONTEND_DEV_PORT:-5173}:5173"
+    volumes:
+      - ./client:/app
+      - /app/node_modules
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:5173/').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  frontend:
+    profiles: ["frontend"]
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+      target: production
+      args:
+        VITE_API_BASE_URL: "${VITE_API_BASE_URL:-/api}"
+    restart: "${DOCKER_RESTART_POLICY:-unless-stopped}"
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
 volumes:
   # POSTGRES_DATA_VOLUME can override the volume name; m_entry_postgres_data is the default.
   postgres_data:

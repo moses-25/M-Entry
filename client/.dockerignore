@@ -1,0 +1,16 @@
+node_modules
+dist
+dist-ssr
+.env
+.env.*
+*.local
+*.log
+.vite
+.vscode
+.idea
+.git
+.gitignore
+.DS_Store
+docs
+README.md
+M-ENTRY-UI-UX-DESIGN-GUIDELINES.md
