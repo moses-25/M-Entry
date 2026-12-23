@@ -256,10 +256,17 @@ inherit from this `Base` so they register with the single shared
 `Base.metadata` instance.
 
 `server/app/models/__init__.py` is the explicit model-registration package. It
-currently re-exports only `Base`; no domain models or application tables are
-registered yet. Future model modules belong under `server/app/models/` and must be
-imported through `server/app/models/__init__.py` so their mapped classes are
-registered with `Base.metadata` before Alembic runs.
+re-exports `Base` and the five implemented domain models: `User`, `Role`,
+`UserRole`, `Organization`, and `OrganizationMembership`. These models define
+the `users`, `roles`, `user_roles`, `organizations`, and `organization_members`
+tables, which are registered with `Base.metadata` before Alembic runs.
+
+Future model modules must also be imported through
+`server/app/models/__init__.py` so their mapped classes are registered with
+`Base.metadata` before autogeneration or migrations run. See the
+[User and Organization Database Schema](../architecture/user-organization-database-schema.md)
+for implemented fields, constraints, indexes, relationships, and migration
+safety.
 
 #### Model registration
 
@@ -311,13 +318,16 @@ venv/bin/alembic history --verbose --indicate-current
   the migration configuration or connect to a database.
 - `heads` reads the Alembic configuration and revision scripts to report available
   migration head revisions. It confirms script/config discovery and does not
-  connect to the database or apply migrations. With the current baseline it
-  reports `f9b0b7e24790 (head)`.
+  connect to the database or apply migrations. With the current history it
+  reports `9a8e0b7390e1 (head)`.
 - `current` loads the migration environment and application settings, connects to
   the database selected by `DATABASE_SOURCE`, and reports the revision recorded in
-  that database. With the baseline applied it reports `f9b0b7e24790 (head)`; when
-  no revision is applied it reports no current revision.
-- `history` lists revision scripts in chronological order. The
+  that database. With the current migrations applied it reports
+  `9a8e0b7390e1 (head)`; when no revision is applied it reports no current
+  revision.
+- `history` lists revision scripts in chronological order. The current linear
+  chain is `f9b0b7e24790` (empty baseline) → `82fa28a30bcf` (five application
+  tables) → `9a8e0b7390e1` (four seeded system roles). The
   `--verbose --indicate-current` form loads the selected database to mark the
   current revision and show additional details; neither form applies migrations.
 
@@ -385,9 +395,15 @@ Apply all pending migrations up to the current head from `server/`:
 venv/bin/alembic upgrade head
 ```
 
+On an empty database, `upgrade head` applies the empty baseline
+`f9b0b7e24790`, creates the five application tables in `82fa28a30bcf`, and seeds
+the four system roles in `9a8e0b7390e1`. The resulting head is the role-seed
+revision, and the role-seed upgrade fails if any canonical role already exists at
+that point rather than silently skipping it.
+
 Apply migrations up to a specific revision by replacing `<revision-id>` with an
 identifier shown by `alembic history` or `alembic heads` (for example,
-`f9b0b7e24790` for the initial baseline):
+`82fa28a30bcf` for the schema revision without the role seed):
 
 ```bash
 venv/bin/alembic upgrade <revision-id>
@@ -423,60 +439,58 @@ Revert all applied revisions:
 venv/bin/alembic downgrade base
 ```
 
-For the current intentionally empty baseline, `downgrade base` removes the revision
-row and leaves `public.alembic_version` in place as an empty table in online mode;
-it does not drop application tables. Reapplying `upgrade head` records the baseline
-revision again. See [Initial schema baseline](#initial-schema-baseline) for the
-verified baseline lifecycle.
+On the current head, `downgrade base` is not an unconditional destructive reset:
+
+- The role-seed revision `9a8e0b7390e1` refuses to remove canonical system roles
+  if any `user_roles` rows reference them. This prevents assignments from being
+  silently deleted through `ON DELETE CASCADE`. It deletes only the four seeded
+  canonical roles and preserves other role records.
+- The schema revision `82fa28a30bcf` refuses to drop application tables if any of
+  the five application tables contains data, and it requires an online database
+  connection.
+- If those guards allow the downgrade, the schema tables and the baseline
+  revision are removed in reverse order. `public.alembic_version` remains as an
+  Alembic bookkeeping table.
+
+Run `venv/bin/alembic downgrade base` only when the data-loss and guard
+conditions are understood; the guards abort rather than overriding populated
+data.
 
 #### Initial schema baseline
 
 The initial migration baseline is revision `f9b0b7e24790` in
 `server/migrations/versions/f9b0b7e24790_initial_schema_baseline.py`. It was
-generated with autogeneration against the empty local development database when
-`Base.metadata` had no registered tables.
+generated against the empty local development database when `Base.metadata` had
+no registered tables.
 
 The revision is intentionally empty: `down_revision` is `None`, and both
 `upgrade()` and `downgrade()` contain only `pass`. It establishes Alembic revision
-history and the version table without creating application tables. Future domain
-tables must be introduced by reviewed migrations for registered models.
+history and the version table without creating application tables. It is no
+longer the head revision.
 
-The baseline lifecycle is:
+The current linear migration chain is:
 
-```bash
-cd server
-venv/bin/alembic upgrade head
-venv/bin/alembic downgrade base
-venv/bin/alembic upgrade head
+```text
+f9b0b7e24790 (empty baseline)
+  -> 82fa28a30bcf (users, roles, user_roles, organizations, organization_members)
+  -> 9a8e0b7390e1 (seed ADMINISTRATOR, ORGANIZER, ATTENDEE, USHER)
 ```
 
-`upgrade head` creates `public.alembic_version` and records `f9b0b7e24790`; it
-creates no application tables. `downgrade base` removes the revision row and
-leaves `alembic_version` empty in online mode; Alembic does not drop that table
-during that downgrade. Reapplying `upgrade head` records `f9b0b7e24790` again.
-Use `venv/bin/alembic current` to check the active revision.
+`82fa28a30bcf` creates all five tables with their keys, constraints, indexes, and
+`ON DELETE CASCADE` foreign keys. Its downgrade refuses to proceed if any of the
+five tables contains data. `9a8e0b7390e1` seeds the four canonical roles by name
+after checking that none already exists; its downgrade refuses if any canonical
+role is referenced by `user_roles` and otherwise deletes only those four seeded
+roles.
 
-`tests.test_migrations` verifies the sole base/head revision, its loadable
-metadata, and that `upgrade()` and `downgrade()` contain no schema operations.
-The gated lifecycle test requires `DATABASE_SOURCE=local`, refuses revisions with
-schema operations, snapshots non-system relations before running, verifies
-upgrade, downgrade, unchanged relations, and reapplication, and leaves the
-initial baseline applied after a successful run:
+`tests.test_migrations` verifies the revision graph, the empty baseline, and the
+migration guards. Its gated integration suite requires `DATABASE_SOURCE=local`
+and a database whose name identifies it as a test database, and it checks schema
+lifecycle, seed lifecycle, and the downgrade guards:
 
 ```bash
 RUN_DATABASE_INTEGRATION_TESTS=1 venv/bin/python -m unittest tests.test_migrations -v
 ```
-
-Verification on 2026-12-18:
-
-- `tests.test_migrations` without the gate: 4 passed, 1 skipped.
-- Focused Alembic suites (`tests.test_alembic`, `tests.test_autogenerate`,
-  `tests.test_migrations`): 19 passed, 3 gated skips (22 total).
-- Full backend suite: 133 passed, 4 gated skips (137 total).
-- Gated `tests.test_migrations` against local PostgreSQL: 5 passed. The local
-  database was left with `f9b0b7e24790` applied, no application relations, and
-  one `public.alembic_version` row; `alembic current` reported
-  `f9b0b7e24790 (head)`.
 
 #### Autogeneration safety and limitations
 
