@@ -20,9 +20,11 @@ is optional for local development.
 
 ## Variables
 
-| Environment variable | Required | Default | Purpose                         |
-| -------------------- | -------- | ------- | ------------------------------- |
-| `VITE_API_BASE_URL`  | No       | `/api`  | Base URL for all API requests   |
+| Environment variable | Required | Default | Purpose |
+| --- | --- | --- | --- |
+| `VITE_API_BASE_URL` | No | `/api` | Base URL for all API requests |
+| `DEV_API_PROXY_TARGET` | No | `http://127.0.0.1:8000` | Node-side Vite development proxy target |
+| `DEV_HMR_CLIENT_PORT` | No | Unset | Node-side HMR client port when using a published host port |
 
 `VITE_API_BASE_URL` accepts a same-origin path starting with a single `/` (for example
 `/api`) or an absolute `http://` or `https://` URL with an optional path prefix.
@@ -31,18 +33,29 @@ boundary with an `ApiError` whose `kind` is `config`.
 
 All `VITE_*` values are embedded in the client bundle and are therefore public. Never
 put secrets, private keys, or server credentials in frontend environment variables.
+`DEV_API_PROXY_TARGET` and `DEV_HMR_CLIENT_PORT` are read by `client/vite.config.js`
+for the development server only and are not exposed to browser code.
+
+In a Docker production build, `VITE_API_BASE_URL` is a build-time argument and the
+default `/api` keeps browser requests same-origin through the Nginx proxy. Do not
+set it to a Docker-internal service address such as `http://api:8000`.
 
 ## Development proxy
 
 When running `npm run dev`, Vite proxies requests under `/api` to
-`http://127.0.0.1:8000`. The current FastAPI application exposes routes at the root
-(`/`, `/health`, `/ready`), so the proxy strips the `/api` prefix:
+`http://127.0.0.1:8000` by default. The target can be changed with the Node-side
+`DEV_API_PROXY_TARGET` variable; Docker Compose sets it to `http://api:8000` so
+the container can reach the API service. The current FastAPI application exposes
+routes at the root (`/`, `/health`, `/ready`), so the proxy strips the `/api` prefix:
 
-- `/api/health` -> `http://127.0.0.1:8000/health`
-- `/api/ready?check=database` -> `http://127.0.0.1:8000/ready?check=database`
+- `/api/health` -> `<DEV_API_PROXY_TARGET>/health`
+- `/api/ready?check=database` -> `<DEV_API_PROXY_TARGET>/ready?check=database`
 
 If the backend later mounts its API under `/api`, update the proxy rewrite and
 `VITE_API_BASE_URL` together.
+
+For Docker development and production serving instructions, see the
+[Frontend Docker Environment](frontend-docker-environment.md) guide.
 
 For a non-proxied API, set an absolute URL:
 
