@@ -1,3 +1,5 @@
+import { LoginPage } from '../../features/auth/LoginPage.jsx'
+import { RegisterPage } from '../../features/auth/RegisterPage.jsx'
 import { LandingPage } from '../../features/landing/LandingPage.jsx'
 import { NotFoundPage } from '../../features/not-found/NotFoundPage.jsx'
 
@@ -15,6 +17,14 @@ export const routes = [
   {
     path: '/',
     element: <LandingPage />,
+  },
+  {
+    path: '/login',
+    element: <LoginPage />,
+  },
+  {
+    path: '/register',
+    element: <RegisterPage />,
   },
   {
     path: '*',
