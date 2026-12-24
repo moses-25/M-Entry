@@ -11,9 +11,10 @@
     "build": "vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "node --test src/api/client.test.js src/features/auth/authValidation.test.js src/features/auth/mockAuth.test.js src/features/auth/mockSession.test.js src/features/organizations/mockOrganizations.test.js src/features/app-shell/workspaceContext.test.js src/features/events/eventValidation.test.js src/features/events/eventPresentation.test.js src/features/events/mockEvents.test.js src/features/events/ticketTierValidation.test.js src/features/events/ticketTierPresentation.test.js src/features/events/mockTicketTiers.test.js src/features/events/eventLifecycle.test.js src/features/events/mockEventLifecycle.test.js src/features/orders/orderPresentation.test.js src/features/orders/mockOrders.test.js src/features/public/mockPublicEvents.test.js src/features/checkout/checkoutValidation.test.js src/features/checkout/paymentPresentation.test.js src/features/checkout/mockCheckout.test.js"
+    "test": "node --test src/api/client.test.js src/features/auth/authValidation.test.js src/features/auth/mockAuth.test.js src/features/auth/mockSession.test.js src/features/organizations/mockOrganizations.test.js src/features/app-shell/workspaceContext.test.js src/features/events/eventValidation.test.js src/features/events/eventPresentation.test.js src/features/events/mockEvents.test.js src/features/events/ticketTierValidation.test.js src/features/events/ticketTierPresentation.test.js src/features/events/mockTicketTiers.test.js src/features/events/eventLifecycle.test.js src/features/events/mockEventLifecycle.test.js src/features/orders/orderPresentation.test.js src/features/orders/mockOrders.test.js src/features/public/mockPublicEvents.test.js src/features/checkout/checkoutValidation.test.js src/features/checkout/paymentPresentation.test.js src/features/checkout/mockCheckout.test.js src/features/tickets/mockTickets.test.js src/features/tickets/ticketPresentation.test.js"
   },
   "dependencies": {
+    "qrcode.react": "^4.2.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router": "7.18.8"

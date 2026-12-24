@@ -91,7 +91,8 @@ test('attendee context focuses on personal tickets', () => {
   assert.equal(workspace.capabilities.eventOperations, false)
   assert.equal(workspace.organizationScoped, false)
   assert.deepEqual(getWorkspaceNavigation(workspace), [
-    { label: 'My tickets', to: '/app', end: true },
+    { label: 'Overview', to: '/app', end: true },
+    { label: 'My tickets', to: '/app/tickets', end: false },
   ])
 })
 

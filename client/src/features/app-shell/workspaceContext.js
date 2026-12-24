@@ -163,7 +163,8 @@ const NAVIGATION_BY_KIND = Object.freeze({
     Object.freeze({ label: 'Check-in overview', to: '/app', end: true }),
   ]),
   [WORKSPACE_KINDS.ATTENDEE]: Object.freeze([
-    Object.freeze({ label: 'My tickets', to: '/app', end: true }),
+    Object.freeze({ label: 'Overview', to: '/app', end: true }),
+    Object.freeze({ label: 'My tickets', to: '/app/tickets', end: false }),
   ]),
   [WORKSPACE_KINDS.ORGANIZER_WITHOUT_ORGANIZATION]: Object.freeze([
     Object.freeze({ label: 'Overview', to: '/app', end: true }),
