@@ -7,6 +7,7 @@ import { EventDetailPage } from '../../features/events/EventDetailPage.jsx'
 import { EventFormPage } from '../../features/events/EventFormPage.jsx'
 import { EventListPage } from '../../features/events/EventListPage.jsx'
 import { OrganizerRoute } from '../../features/events/OrganizerRoute.jsx'
+import { TicketTiersPage } from '../../features/events/TicketTiersPage.jsx'
 import { LandingPage } from '../../features/landing/LandingPage.jsx'
 import { NotFoundPage } from '../../features/not-found/NotFoundPage.jsx'
 
@@ -74,6 +75,14 @@ export const routes = [
         element: (
           <OrganizerRoute>
             <EventFormPage />
+          </OrganizerRoute>
+        ),
+      },
+      {
+        path: 'events/:eventId/ticket-tiers',
+        element: (
+          <OrganizerRoute>
+            <TicketTiersPage />
           </OrganizerRoute>
         ),
       },
