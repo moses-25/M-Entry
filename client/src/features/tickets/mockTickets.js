@@ -20,6 +20,8 @@ const INITIAL_TICKETS = [
     status: TICKET_STATUS.REFUNDED,
     issuedAt: '2026-12-20T11:35:00.000Z',
     qrPayload: null,
+    scanPayload:
+      'm-entry-demo-ticket:tkt-wallet-1003:mock-server-issued-not-valid-9103',
   },
   {
     ticketId: 'tkt-wallet-1001',
@@ -32,6 +34,8 @@ const INITIAL_TICKETS = [
     issuedAt: '2026-12-21T09:20:00.000Z',
     qrPayload:
       'm-entry-demo-ticket:tkt-wallet-1001:mock-server-issued-not-valid-9101',
+    scanPayload:
+      'm-entry-demo-ticket:tkt-wallet-1001:mock-server-issued-not-valid-9101',
   },
   {
     ticketId: 'tkt-wallet-1002',
@@ -43,6 +47,8 @@ const INITIAL_TICKETS = [
     status: TICKET_STATUS.ISSUED,
     issuedAt: '2026-12-21T09:20:00.000Z',
     qrPayload:
+      'm-entry-demo-ticket:tkt-wallet-1002:mock-server-issued-not-valid-9102',
+    scanPayload:
       'm-entry-demo-ticket:tkt-wallet-1002:mock-server-issued-not-valid-9102',
   },
 ]
@@ -57,6 +63,25 @@ resetState()
 
 export function resetMockTickets() {
   resetState()
+}
+
+export function getMockTicketCredentialRecords() {
+  return tickets.map((ticket) => ({
+    ticketId: ticket.ticketId,
+    eventId: ticket.eventId,
+    tierName: ticket.tierName,
+    status: ticket.status,
+    scanPayload: ticket.scanPayload,
+  }))
+}
+
+export function markMockTicketScanned(ticketId) {
+  const ticket = tickets.find((candidate) => candidate.ticketId === ticketId)
+  if (!ticket || ticket.status !== TICKET_STATUS.ISSUED) {
+    return false
+  }
+  ticket.status = TICKET_STATUS.SCANNED
+  return true
 }
 
 export class TicketServiceError extends Error {
