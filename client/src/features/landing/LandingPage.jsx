@@ -1,4 +1,4 @@
-import { Container } from '../../components/index.js'
+import { ButtonLink, Container } from '../../components/index.js'
 
 /**
  * LandingPage — the initial public entry point for M-Entry.
@@ -21,6 +21,12 @@ export function LandingPage() {
           <p className="text-xl text-(--color-text-muted) max-w-lg mx-auto">
             Mobile event ticketing and attendee management.
           </p>
+          <div className="mt-8 flex flex-wrap justify-center gap-3">
+            <ButtonLink to="/events">Discover events</ButtonLink>
+            <ButtonLink to="/login" variant="secondary">
+              Sign in
+            </ButtonLink>
+          </div>
         </Container>
       </section>
     </main>
