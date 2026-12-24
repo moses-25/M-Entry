@@ -1,7 +1,8 @@
+import { AppShell } from '../../features/app-shell/AppShell.jsx'
+import { DashboardPage } from '../../features/app-shell/DashboardPage.jsx'
 import { LoginPage } from '../../features/auth/LoginPage.jsx'
 import { ProtectedRoute } from '../../features/auth/ProtectedRoute.jsx'
 import { RegisterPage } from '../../features/auth/RegisterPage.jsx'
-import { SessionPage } from '../../features/auth/SessionPage.jsx'
 import { LandingPage } from '../../features/landing/LandingPage.jsx'
 import { NotFoundPage } from '../../features/not-found/NotFoundPage.jsx'
 
@@ -32,9 +33,15 @@ export const routes = [
     path: '/app',
     element: (
       <ProtectedRoute>
-        <SessionPage />
+        <AppShell />
       </ProtectedRoute>
     ),
+    children: [
+      {
+        index: true,
+        element: <DashboardPage />,
+      },
+    ],
   },
   {
     path: '*',
