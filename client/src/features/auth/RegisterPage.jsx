@@ -7,11 +7,9 @@ import {
   normalizeEmail,
   validateRegistration,
 } from './authValidation.js'
-import {
-  AuthServiceError,
-  register,
-} from './mockAuth.js'
+import { AuthServiceError } from './mockAuth.js'
 import { AuthLayout } from './components/AuthLayout.jsx'
+import { useAuth } from './useAuth.js'
 
 const FIELD_IDS = {
   firstName: 'register-first-name',
@@ -32,6 +30,7 @@ const INITIAL_VALUES = {
 }
 
 export function RegisterPage() {
+  const { register } = useAuth()
   const [values, setValues] = useState(INITIAL_VALUES)
   const [errors, setErrors] = useState({})
   const [status, setStatus] = useState(null)

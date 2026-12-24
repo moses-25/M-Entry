@@ -1,5 +1,7 @@
 import { LoginPage } from '../../features/auth/LoginPage.jsx'
+import { ProtectedRoute } from '../../features/auth/ProtectedRoute.jsx'
 import { RegisterPage } from '../../features/auth/RegisterPage.jsx'
+import { SessionPage } from '../../features/auth/SessionPage.jsx'
 import { LandingPage } from '../../features/landing/LandingPage.jsx'
 import { NotFoundPage } from '../../features/not-found/NotFoundPage.jsx'
 
@@ -25,6 +27,14 @@ export const routes = [
   {
     path: '/register',
     element: <RegisterPage />,
+  },
+  {
+    path: '/app',
+    element: (
+      <ProtectedRoute>
+        <SessionPage />
+      </ProtectedRoute>
+    ),
   },
   {
     path: '*',

@@ -1,6 +1,7 @@
 export { API_BASE_URL, DEFAULT_API_BASE_URL, normalizeApiBaseUrl } from './config.js'
 export { API_ERROR_KINDS, ApiError, isApiError } from './errors.js'
 export {
+  API_UNAUTHORIZED_EVENT,
   apiClient,
   deleteRequest,
   get,
