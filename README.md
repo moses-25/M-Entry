@@ -48,6 +48,8 @@ For frontend API base URL and development proxy configuration, see the [Frontend
 
 For the verified FastAPI capabilities, live health/readiness integration, and capabilities still on mock data, see the [FastAPI Integration Status](docs/development/fastapi-integration-status.md) record.
 
+For the client unit, component, network-boundary, and workflow test setup, see the [Frontend Testing](client/docs/development/frontend-testing.md) guide.
+
 For the local Docker-based backend environment, see the [Docker Development Environment](docs/development/docker-development.md) guide.
 
 For Dockerized frontend development and production serving, see the [Frontend Docker Environment](client/docs/development/frontend-docker-environment.md) guide.
