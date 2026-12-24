@@ -35,6 +35,7 @@ test('owner context exposes owner and event-operation capabilities', () => {
   })
   assert.deepEqual(getWorkspaceNavigation(workspace), [
     { label: 'Overview', to: '/app', end: true },
+    { label: 'Events', to: '/app/events', end: false },
   ])
 })
 
@@ -57,6 +58,10 @@ test('manager context is not conflated with owner administration', () => {
     managerWorkspace.description,
     ownerWorkspace.description,
   )
+  assert.deepEqual(getWorkspaceNavigation(managerWorkspace), [
+    { label: 'Overview', to: '/app', end: true },
+    { label: 'Events', to: '/app/events', end: false },
+  ])
 })
 
 test('usher context exposes only assigned check-in workflows', () => {

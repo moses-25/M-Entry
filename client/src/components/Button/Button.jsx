@@ -28,55 +28,9 @@
  *   <Button disabled>Unavailable</Button>
  *
  * The component renders a native <button> element. For navigation, use
- * a <Link> styled with button classes instead of nesting Button in Link.
+ * ButtonLink or a <Link> styled with getButtonClassName.
  */
-
-const variantClasses = {
-  primary: [
-    'bg-(--color-brand-lime) text-(--color-text-inverse)',
-    'font-semibold',
-    'border border-transparent',
-    'hover:bg-(--color-lime-hover)',
-    'active:bg-(--color-lime-active)',
-    'disabled:bg-(--color-border-subtle) disabled:text-(--color-text-muted)',
-  ].join(' '),
-
-  secondary: [
-    'bg-transparent text-(--color-text-primary)',
-    'font-medium',
-    'border border-(--color-brand-cobalt)',
-    'hover:bg-(--color-surface-raised) hover:border-(--color-cobalt-hover)',
-    'active:bg-(--color-surface-card)',
-    'disabled:border-(--color-border-subtle) disabled:text-(--color-text-muted)',
-  ].join(' '),
-
-  ghost: [
-    'bg-transparent text-(--color-text-primary)',
-    'font-medium',
-    'border border-transparent',
-    'hover:bg-(--color-surface-raised)',
-    'active:bg-(--color-surface-card)',
-    'disabled:text-(--color-text-muted)',
-  ].join(' '),
-
-  danger: [
-    // bg: #B91C1C — white text contrast 6.47:1 ✓
-    'bg-(--color-danger-surface) text-white',
-    'font-semibold',
-    'border border-transparent',
-    // hover: #991B1B — white contrast 8.31:1 ✓
-    'hover:bg-(--color-danger-hover)',
-    // active: #7F1D1D — white contrast 10.02:1 ✓
-    'active:bg-(--color-danger-active)',
-    'disabled:bg-(--color-border-subtle) disabled:text-(--color-text-muted)',
-  ].join(' '),
-}
-
-const sizeClasses = {
-  sm: 'h-8 px-3 text-sm rounded-(--radius-md)',
-  md: 'h-10 px-4 text-base rounded-(--radius-md)',
-  lg: 'h-12 px-6 text-lg rounded-(--radius-lg)',
-}
+import { getButtonClassName } from './buttonStyles.js'
 
 export function Button({
   children,
@@ -96,17 +50,7 @@ export function Button({
       disabled={isDisabled}
       aria-disabled={isDisabled}
       aria-busy={loading || undefined}
-      className={[
-        'inline-flex items-center justify-center gap-2',
-        'transition-colors duration-(--duration-fast)',
-        'cursor-pointer disabled:cursor-not-allowed',
-        'select-none',
-        variantClasses[variant] ?? variantClasses.primary,
-        sizeClasses[size] ?? sizeClasses.md,
-        className,
-      ]
-        .filter(Boolean)
-        .join(' ')}
+      className={getButtonClassName({ variant, size, className })}
       {...props}
     >
       {loading && (

@@ -151,9 +151,11 @@ const NAVIGATION_BY_KIND = Object.freeze({
   ]),
   [WORKSPACE_KINDS.OWNER]: Object.freeze([
     Object.freeze({ label: 'Overview', to: '/app', end: true }),
+    Object.freeze({ label: 'Events', to: '/app/events', end: false }),
   ]),
   [WORKSPACE_KINDS.MANAGER]: Object.freeze([
     Object.freeze({ label: 'Overview', to: '/app', end: true }),
+    Object.freeze({ label: 'Events', to: '/app/events', end: false }),
   ]),
   [WORKSPACE_KINDS.USHER]: Object.freeze([
     Object.freeze({ label: 'Check-in overview', to: '/app', end: true }),
