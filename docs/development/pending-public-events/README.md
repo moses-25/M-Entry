@@ -45,9 +45,10 @@ Open backend decisions:
   or location sorting. No filter or pagination controls are shown because no
   query contract is approved; the mock renders the complete published snapshot.
 - Whether public event details include ticket categories, prices, sale windows,
-  live availability, or inventory holds. The current API does not expose these
-  publicly, so the page deliberately shows no fabricated prices or capacities
-  and states that ticketing is pending.
+  live availability, or inventory holds. The public detail page deliberately
+  shows no fabricated prices or capacities; `#224` exposes mock checkout
+  options only inside the clearly labeled pending checkout experience, and
+  states that ticketing contracts are pending.
 - Whether public discovery requires anti-abuse/rate-limiting metadata or caching
   headers.
 - Whether draft/cancelled event identifiers should return `404` or a generic
