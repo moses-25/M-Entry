@@ -121,7 +121,15 @@ Error behavior:
 
 ## Current mock behavior
 
-- Seeded demo account: `amina@example.com` / `DemoPass123!`.
+- Seeded demo accounts all use password `DemoPass123!`:
+
+  | Account | Email | System roles | Purpose |
+  | --- | --- | --- | --- |
+  | Amina Otieno | `amina@example.com` | `ATTENDEE` | Attendee ticket wallet and public discovery |
+  | Grace Wanjiku | `grace@example.com` | `ORGANIZER` | Owner of two mock organizations; organization switching |
+  | Daniel Kimani | `daniel@example.com` | `ORGANIZER` | Manager in one mock organization |
+  | Brian Ochieng | `brian.ochieng@example.com` | `USHER` | Event-scoped check-in access only |
+
 - New registrations exist only in memory until page reload.
 - Mock login/registration returns user data but no token and creates no real
   backend session.

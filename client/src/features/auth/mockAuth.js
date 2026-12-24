@@ -1,8 +1,39 @@
 const DEFAULT_DELAY_MS = 350
 
+export const DEMO_ACCOUNTS = Object.freeze([
+  Object.freeze({
+    key: 'attendee',
+    label: 'Attendee',
+    email: 'amina@example.com',
+    password: 'DemoPass123!',
+    summary: 'Personal ticket wallet and public discovery.',
+  }),
+  Object.freeze({
+    key: 'owner',
+    label: 'Owner',
+    email: 'grace@example.com',
+    password: 'DemoPass123!',
+    summary: 'Owns two organizations with organization switching.',
+  }),
+  Object.freeze({
+    key: 'manager',
+    label: 'Manager',
+    email: 'daniel@example.com',
+    password: 'DemoPass123!',
+    summary: 'Manages event operations in one organization.',
+  }),
+  Object.freeze({
+    key: 'usher',
+    label: 'Usher',
+    email: 'brian.ochieng@example.com',
+    password: 'DemoPass123!',
+    summary: 'Event-scoped check-in access only.',
+  }),
+])
+
 export const DEMO_LOGIN = Object.freeze({
-  email: 'amina@example.com',
-  password: 'DemoPass123!',
+  email: DEMO_ACCOUNTS[0].email,
+  password: DEMO_ACCOUNTS[0].password,
 })
 
 const INITIAL_USERS = [
@@ -11,22 +42,52 @@ const INITIAL_USERS = [
     firstName: 'Amina',
     lastName: 'Otieno',
     email: 'amina@example.com',
-    phoneNumber: '+254700000000',
+    phoneNumber: '+254700000001',
     password: 'DemoPass123!',
     accountStatus: 'ACTIVE',
     roles: ['ATTENDEE'],
   },
+  {
+    userId: 'mock-user-2',
+    firstName: 'Grace',
+    lastName: 'Wanjiku',
+    email: 'grace@example.com',
+    phoneNumber: '+254700000002',
+    password: 'DemoPass123!',
+    accountStatus: 'ACTIVE',
+    roles: ['ORGANIZER'],
+  },
+  {
+    userId: 'mock-user-3',
+    firstName: 'Daniel',
+    lastName: 'Kimani',
+    email: 'daniel@example.com',
+    phoneNumber: '+254700000003',
+    password: 'DemoPass123!',
+    accountStatus: 'ACTIVE',
+    roles: ['ORGANIZER'],
+  },
+  {
+    userId: 'mock-user-4',
+    firstName: 'Brian',
+    lastName: 'Ochieng',
+    email: 'brian.ochieng@example.com',
+    phoneNumber: '+254700000004',
+    password: 'DemoPass123!',
+    accountStatus: 'ACTIVE',
+    roles: ['USHER'],
+  },
 ]
 
 let mockUsers = []
-let nextUserNumber = 2
+let nextUserNumber = 5
 
 function resetState() {
   mockUsers = INITIAL_USERS.map((user) => ({
     ...user,
     roles: [...user.roles],
   }))
-  nextUserNumber = 2
+  nextUserNumber = 5
 }
 
 resetState()

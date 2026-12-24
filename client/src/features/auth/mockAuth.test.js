@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   AuthServiceError,
+  DEMO_ACCOUNTS,
   DEMO_LOGIN,
   login,
   register,
@@ -97,7 +98,7 @@ test('registration rejects duplicate email on the email field', async () => {
 test('registration rejects duplicate phone on the phone field', async () => {
   await assert.rejects(
     register(
-      { ...VALID_REGISTRATION, phoneNumber: '+254700000000' },
+      { ...VALID_REGISTRATION, phoneNumber: '+254700000001' },
       { delayMs: 0 },
     ),
     (error) => {
@@ -107,4 +108,17 @@ test('registration rejects duplicate phone on the phone field', async () => {
       return true
     },
   )
+})
+
+test('demo accounts expose distinct attendee, organizer, and usher contexts', async () => {
+  const attendee = await login(DEMO_ACCOUNTS[0], { delayMs: 0 })
+  const owner = await login(DEMO_ACCOUNTS[1], { delayMs: 0 })
+  const manager = await login(DEMO_ACCOUNTS[2], { delayMs: 0 })
+  const usher = await login(DEMO_ACCOUNTS[3], { delayMs: 0 })
+
+  assert.deepEqual(attendee.user.roles, ['ATTENDEE'])
+  assert.deepEqual(owner.user.roles, ['ORGANIZER'])
+  assert.deepEqual(manager.user.roles, ['ORGANIZER'])
+  assert.deepEqual(usher.user.roles, ['USHER'])
+  assert.notEqual(owner.user.userId, manager.user.userId)
 })
