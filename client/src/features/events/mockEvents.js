@@ -3,15 +3,15 @@ import {
   getMyOrganization,
 } from '../organizations/mockOrganizations.js'
 import { validateEventPayload } from './eventValidation.js'
+import {
+  EVENT_ACTION,
+  EVENT_STATUS,
+  getEventActionTarget,
+} from './eventLifecycle.js'
+
+export { EVENT_STATUS } from './eventLifecycle.js'
 
 const DEFAULT_DELAY_MS = 250
-
-export const EVENT_STATUS = Object.freeze({
-  DRAFT: 'DRAFT',
-  PUBLISHED: 'PUBLISHED',
-  CANCELLED: 'CANCELLED',
-  COMPLETED: 'COMPLETED',
-})
 
 const EDITABLE_STATUSES = new Set([
   EVENT_STATUS.DRAFT,
@@ -234,6 +234,108 @@ export async function updateOrganizationEvent(
   event.endsAt = payload.endsAt
   event.updatedAt = new Date().toISOString()
   return toEventView(event)
+}
+
+const ACTION_PAST_TENSE = Object.freeze({
+  [EVENT_ACTION.PUBLISH]: 'published',
+  [EVENT_ACTION.UNPUBLISH]: 'unpublished',
+  [EVENT_ACTION.CANCEL]: 'cancelled',
+  [EVENT_ACTION.COMPLETE]: 'completed',
+})
+
+async function transitionOrganizationEvent(
+  userId,
+  organizationId,
+  eventId,
+  action,
+  options = {},
+) {
+  const delayMs = options.delayMs ?? DEFAULT_DELAY_MS
+  await wait(delayMs)
+  await requireOrganizationAccess(userId, organizationId)
+
+  const event = findOrganizationEvent(organizationId, eventId)
+  if (!event) {
+    throw new EventServiceError('Event not found for this organization.', {
+      code: 'event_not_found',
+      status: 404,
+    })
+  }
+
+  const targetStatus = getEventActionTarget(event.status, action)
+  if (!targetStatus) {
+    throw new EventServiceError(
+      `This event cannot be ${ACTION_PAST_TENSE[action] ?? 'updated'} from its current status.`,
+      {
+        code: 'invalid_event_transition',
+        status: 409,
+      },
+    )
+  }
+
+  event.status = targetStatus
+  event.updatedAt = new Date().toISOString()
+  return toEventView(event)
+}
+
+export function publishOrganizationEvent(
+  userId,
+  organizationId,
+  eventId,
+  options = {},
+) {
+  return transitionOrganizationEvent(
+    userId,
+    organizationId,
+    eventId,
+    EVENT_ACTION.PUBLISH,
+    options,
+  )
+}
+
+export function unpublishOrganizationEvent(
+  userId,
+  organizationId,
+  eventId,
+  options = {},
+) {
+  return transitionOrganizationEvent(
+    userId,
+    organizationId,
+    eventId,
+    EVENT_ACTION.UNPUBLISH,
+    options,
+  )
+}
+
+export function cancelOrganizationEvent(
+  userId,
+  organizationId,
+  eventId,
+  options = {},
+) {
+  return transitionOrganizationEvent(
+    userId,
+    organizationId,
+    eventId,
+    EVENT_ACTION.CANCEL,
+    options,
+  )
+}
+
+export function completeOrganizationEvent(
+  userId,
+  organizationId,
+  eventId,
+  options = {},
+) {
+  return transitionOrganizationEvent(
+    userId,
+    organizationId,
+    eventId,
+    EVENT_ACTION.COMPLETE,
+    options,
+  )
 }
 
 export function setMockEventStatus(eventId, status) {
