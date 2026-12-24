@@ -1,4 +1,5 @@
 import { Badge, Card, Spinner } from '../../components/index.js'
+import { BackendIntegrationCard } from '../integration/BackendIntegrationCard.jsx'
 import { ORGANIZATION_STATUS } from '../organizations/organizationContext.js'
 import { WORKSPACE_KINDS } from './workspaceContext.js'
 import { useWorkspace } from './useWorkspace.js'
@@ -215,6 +216,10 @@ export function DashboardPage() {
       ) : (
         <FocusedWorkspaceCard workspace={workspace} user={user} />
       )}
+
+      <div className="mt-6">
+        <BackendIntegrationCard />
+      </div>
     </div>
   )
 }
