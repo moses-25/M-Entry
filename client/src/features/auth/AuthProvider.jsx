@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { API_UNAUTHORIZED_EVENT } from '../../api/index.js'
 import {
   AuthServiceError,
@@ -21,8 +21,10 @@ const INITIAL_STATE = {
 export function AuthProvider({ children }) {
   const [authState, setAuthState] = useState(INITIAL_STATE)
   const [sessionNotice, setSessionNotice] = useState(null)
+  const authRequestIdRef = useRef(0)
 
   const expireSession = useCallback((message) => {
+    authRequestIdRef.current += 1
     clearMockSession()
     setAuthState({
       status: AUTH_STATUS.UNAUTHENTICATED,
@@ -34,11 +36,13 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     let active = true
+    const requestId = authRequestIdRef.current + 1
+    authRequestIdRef.current = requestId
 
     async function restore() {
       try {
         const session = await restoreMockSession()
-        if (!active) {
+        if (!active || requestId !== authRequestIdRef.current) {
           return
         }
         if (session) {
@@ -55,7 +59,7 @@ export function AuthProvider({ children }) {
           })
         }
       } catch (error) {
-        if (!active) {
+        if (!active || requestId !== authRequestIdRef.current) {
           return
         }
         setAuthState({
@@ -100,10 +104,7 @@ export function AuthProvider({ children }) {
   }, [authState.status, authState.expiresAt, expireSession])
 
   useEffect(() => {
-    if (
-      authState.status !== AUTH_STATUS.AUTHENTICATED ||
-      typeof window === 'undefined'
-    ) {
+    if (typeof window === 'undefined') {
       return undefined
     }
 
@@ -114,10 +115,15 @@ export function AuthProvider({ children }) {
     window.addEventListener(API_UNAUTHORIZED_EVENT, handleUnauthorized)
     return () =>
       window.removeEventListener(API_UNAUTHORIZED_EVENT, handleUnauthorized)
-  }, [authState.status, expireSession])
+  }, [expireSession])
 
   const login = useCallback(async (credentials) => {
+    const requestId = authRequestIdRef.current + 1
+    authRequestIdRef.current = requestId
     const result = await loginRequest(credentials)
+    if (requestId !== authRequestIdRef.current) {
+      return result
+    }
     const session = createMockSession(result.user)
     setAuthState({
       status: AUTH_STATUS.AUTHENTICATED,
@@ -131,6 +137,7 @@ export function AuthProvider({ children }) {
   const register = useCallback((values) => registerRequest(values), [])
 
   const logout = useCallback(() => {
+    authRequestIdRef.current += 1
     clearMockSession()
     setAuthState({
       status: AUTH_STATUS.UNAUTHENTICATED,
