@@ -160,3 +160,53 @@ test('form controls use the accessible control boundary token', () => {
     /border-\(--color-border-control\)/,
   )
 })
+
+test('form controls apply cobalt hover and focus border token in non-error state', () => {
+  render(
+    <>
+      <Input aria-label="Event title" />
+      <Textarea aria-label="Description" />
+    </>,
+  )
+
+  assert.match(
+    screen.getByLabelText('Event title').className,
+    /hover:border-\(--color-cobalt-border\)/,
+  )
+  assert.match(
+    screen.getByLabelText('Description').className,
+    /hover:border-\(--color-cobalt-border\)/,
+  )
+})
+
+test('form controls in error state use danger border token on all interaction states', () => {
+  render(
+    <>
+      <Input aria-label="Event title" error />
+      <Textarea aria-label="Description" error />
+    </>,
+  )
+
+  const input = screen.getByLabelText('Event title')
+  const textarea = screen.getByLabelText('Description')
+
+  assert.match(input.className, /border-\(--color-danger\)/)
+  assert.match(textarea.className, /border-\(--color-danger\)/)
+  // hover and focus must also remain danger, not revert to cobalt
+  assert.match(input.className, /hover:border-\(--color-danger\)/)
+  assert.match(textarea.className, /hover:border-\(--color-danger\)/)
+})
+
+test('Badge success and warning variants use named badge tokens', () => {
+  const { container } = render(
+    <>
+      <Badge variant="success">Confirmed</Badge>
+      <Badge variant="warning">Limited</Badge>
+    </>,
+  )
+
+  assert.match(container.innerHTML, /color-success-badge-bg/)
+  assert.match(container.innerHTML, /color-warning-badge-bg/)
+  assert.match(container.innerHTML, /color-success-badge-border/)
+  assert.match(container.innerHTML, /color-warning-badge-border/)
+})

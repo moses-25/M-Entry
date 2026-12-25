@@ -32,7 +32,7 @@ export function AuthLayout({
               <Link
                 to="/"
                 aria-label="M-Entry home"
-                className="inline-block font-display text-3xl font-black uppercase tracking-tight text-white hover:no-underline"
+                className="inline-block font-display text-3xl font-black uppercase tracking-tight text-(--color-white) hover:no-underline"
               >
                 M-<span className="text-(--color-brand-lime)">ENTRY</span>
               </Link>
@@ -45,7 +45,7 @@ export function AuthLayout({
               <p className="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-(--color-brand-lime)">
                 {eyebrow}
               </p>
-              <h1 className="mb-4 text-5xl font-black uppercase leading-[0.95] tracking-tight text-white sm:text-6xl lg:text-7xl">
+              <h1 className="mb-4 font-display font-black uppercase leading-[0.95] tracking-tight text-(--color-white) text-(--text-display-lg)">
                 {title}
                 {titleAccent && (
                   <>

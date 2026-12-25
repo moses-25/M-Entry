@@ -20,12 +20,12 @@ export function NotFoundPage() {
       >
         <Container className="max-w-md text-center">
           <p
-            className="mb-4 font-display text-7xl font-black text-(--color-brand-lime)"
+            className="mb-4 font-display text-(--text-display-lg) font-black text-(--color-brand-lime)"
             aria-hidden="true"
           >
             404
           </p>
-          <h1 className="mb-3 text-3xl font-extrabold text-white">
+          <h1 className="mb-3 text-3xl font-extrabold text-(--color-white)">
             Page not found
           </h1>
           <p className="mb-8 text-(--color-text-muted)">

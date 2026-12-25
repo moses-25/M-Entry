@@ -5,10 +5,10 @@
  * This component handles only the visual input element itself.
  *
  * Focus behaviour
- *   The global :focus-visible rule applies a 2px Acid Lime outline.
- *   This component intentionally leaves that outline active so keyboard
- *   focus remains visible. The border also transitions to Cobalt Blue on
- *   focus to provide a complementary in-field indicator alongside it.
+ *   The global :focus-visible rule applies a 2px Acid Lime outline — the
+ *   primary keyboard focus indicator. The border also transitions to Cobalt
+ *   Blue on hover/focus (--color-cobalt-border) to provide a complementary
+ *   in-field indicator. Both come from fieldStyles.getFieldClassName().
  *
  * Props
  *   id              — optional; connects the label in FormField (the field
@@ -24,6 +24,8 @@
  * States handled
  *   default · hover · focus-visible · error · disabled
  */
+import { getFieldClassName } from './fieldStyles.js'
+
 export function Input({
   id,
   type = 'text',
@@ -40,30 +42,7 @@ export function Input({
       placeholder={placeholder}
       disabled={disabled}
       aria-invalid={error || undefined}
-      className={[
-        'w-full',
-        'h-10 px-3',
-        'rounded-(--radius-md)',
-        'bg-(--color-surface-raised)',
-        'text-(--color-text-primary)',
-        'text-base font-normal',
-        'placeholder:text-(--color-text-muted)',
-        'border',
-        error
-          ? 'border-(--color-danger)'
-          : 'border-(--color-border-control)',
-        'transition-colors duration-(--duration-fast)',
-        'hover:border-(--color-info)',
-        error
-          ? 'focus:border-(--color-danger)'
-          : 'focus:border-(--color-info)',
-        // The global :focus-visible rule supplies the accessible Acid Lime
-        // outline for keyboard navigation.
-        'disabled:opacity-50 disabled:cursor-not-allowed',
-        className,
-      ]
-        .filter(Boolean)
-        .join(' ')}
+      className={getFieldClassName({ error, className })}
       {...props}
     />
   )

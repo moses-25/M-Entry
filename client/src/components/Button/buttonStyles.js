@@ -27,7 +27,7 @@ const variantClasses = {
   ].join(' '),
 
   danger: [
-    'bg-(--color-danger-surface) text-white',
+    'bg-(--color-danger-surface) text-(--color-white)',
     'font-semibold',
     'border border-transparent',
     'hover:bg-(--color-danger-hover)',

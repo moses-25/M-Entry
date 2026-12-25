@@ -50,6 +50,8 @@
   --color-success:            #22C55E;
   --color-warning:            #F59E0B;
   --color-danger:             #EF4444;
+  /* Reserved for informational state feedback (banners, alerts, toasts).
+     NOT used as a form-control accent; form hover/focus uses cobalt family. */
   --color-info:               #3B82F6;
 
   /* Danger interactive surfaces (button) */
@@ -73,6 +75,11 @@
   --color-cobalt-border:       #1E6FE8;
   --color-cobalt-border-hover: #3B82F6;
 
+  /* Neutral boundary for form controls (input, textarea, select) in their
+     default resting state. Hover and focus transitions use the cobalt family
+     (--color-cobalt-border / --color-cobalt-border-hover) to maintain brand
+     consistency. The global :focus-visible lime ring is the primary keyboard
+     indicator and complements the cobalt border shift. */
   --color-border-control:      #6B7280;
 
   /* --- Typography families --- */
@@ -144,6 +151,47 @@
   --color-lime-badge-border:  #3A5500;
   --color-cobalt-badge-bg:    #061238;
   --color-cobalt-badge-text:  #6B9EFF;
+
+  /* Success badge — text #22C55E on bg #142e23 → 6.38:1 ✓ WCAG AA */
+  --color-success-badge-bg:     #142e23;
+  --color-success-badge-border: #16482d;
+
+  /* Warning badge — text #F59E0B on bg #332816 → 6.72:1 ✓ WCAG AA */
+  --color-warning-badge-bg:     #332816;
+  --color-warning-badge-border: #553d14;
+
+  /* QR code quiet zone — functional white padding required for scanner
+     legibility. Never remove or recolour without testing QR scanning. */
+  --color-qr-quiet-zone: #FFFFFF;
+
+  /* --- Fluid display typography ---
+     Use for hero headings, editorial headlines and large numerals.
+     Replaces per-page breakpoint ladders (text-5xl sm:text-6xl lg:text-7xl).
+     Interface text (labels, body, tables) uses the fixed --text-* scale.
+
+     Each formula anchors at 320 px (smallest supported mobile, no dead-zone)
+     and reaches its maximum at the documented upper viewport.
+
+     Formula derivation (exact rational arithmetic):
+       slope     = (max_rem - min_rem) / (max_vp - min_vp)
+       vw_coeff  = slope × 100
+       intercept = min_rem - slope × min_vp
+
+     display-sm: slope = 0.375/704  vw = 300/5632 ≈ 0.053267
+     display-md: slope = 0.75/704   vw = 300/2816 ≈ 0.106534
+     display-lg: slope = 2/960      vw = 100/480  ≈ 0.208333  (exact: 5/24)
+
+     Coefficients are truncated to 6 significant figures. The resulting
+     floating-point residual is < 5 × 10⁻⁶ rem (< 0.0001 px) — invisible.
+
+     Verified computed sizes (px at 16 px root):
+                        320 px   375 px   768 px  1024 px  1280 px
+       display-sm        30.0     30.5     33.8     36.0     36.0 (capped)
+       display-md        36.0     36.9     43.6     48.0     48.0 (capped)
+       display-lg        40.0     41.8     54.9     63.5     72.0           */
+  --text-display-sm: clamp(1.875rem, calc(1.704545rem + 0.852273vw), 2.25rem);
+  --text-display-md: clamp(2.25rem, calc(1.909091rem + 1.704545vw), 3rem);
+  --text-display-lg: clamp(2.5rem, calc(1.833333rem + 3.333333vw), 4.5rem);
 }
 
 /* ----------------------------------------------------------

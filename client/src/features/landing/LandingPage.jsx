@@ -19,7 +19,7 @@ export function LandingPage() {
       >
         <section className="flex flex-1 flex-col items-center justify-center py-20">
           <Container className="text-center">
-            <h1 className="mb-4 text-7xl font-black uppercase tracking-tight text-white">
+            <h1 className="mb-4 text-7xl font-black uppercase tracking-tight text-(--color-white)">
               M-<span className="text-(--color-brand-lime)">ENTRY</span>
             </h1>
             <p className="mx-auto max-w-lg text-xl text-(--color-text-muted)">

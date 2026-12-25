@@ -36,7 +36,7 @@ function TicketCredential({ ticket }) {
     <Card>
       <h2 className="text-xl">Entry credential</h2>
       <figure className="mt-4">
-        <div className="inline-flex rounded-(--radius-lg) bg-white p-6 text-(--color-brand-midnight)">
+        <div className="inline-flex rounded-(--radius-lg) bg-(--color-qr-quiet-zone) p-6 text-(--color-brand-midnight)">
           <QRCodeSVG
             value={ticket.qrPayload}
             size={220}
