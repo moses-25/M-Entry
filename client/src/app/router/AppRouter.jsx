@@ -1,5 +1,9 @@
-import { BrowserRouter, Route, Routes } from 'react-router'
+import { BrowserRouter, useRoutes } from 'react-router'
 import { routes } from './routes.jsx'
+
+function AppRoutes() {
+  return useRoutes(routes)
+}
 
 /**
  * AppRouter owns the BrowserRouter instance and renders the declarative
@@ -9,11 +13,7 @@ import { routes } from './routes.jsx'
 export function AppRouter() {
   return (
     <BrowserRouter>
-      <Routes>
-        {routes.map((route) => (
-          <Route key={route.path} path={route.path} element={route.element} />
-        ))}
-      </Routes>
+      <AppRoutes />
     </BrowserRouter>
   )
 }
