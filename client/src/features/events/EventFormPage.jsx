@@ -12,6 +12,10 @@ import {
 import { useWorkspace } from '../app-shell/useWorkspace.js'
 import { MockEventNotice } from './components/MockEventNotice.jsx'
 import {
+  canEditEvent,
+  getEventStatusLabel,
+} from './eventPresentation.js'
+import {
   EVENT_FIELD_LIMITS,
   EVENT_FIELD_ORDER,
   buildEventPayload,
@@ -379,6 +383,27 @@ function EditEventLoader({ userId, organizationId, organizationName, eventId }) 
               Try again
             </Button>
           )}
+          <ButtonLink to="/app/events" variant="secondary">
+            Back to events
+          </ButtonLink>
+        </div>
+      </Card>
+    )
+  }
+
+  if (!canEditEvent(event)) {
+    return (
+      <Card>
+        <h2 className="mb-2 text-2xl">This event is read-only</h2>
+        <p className="mb-5 text-(--color-text-muted)">
+          {event.title} is marked{' '}
+          {getEventStatusLabel(event.status).toLowerCase()} and can no longer
+          be edited.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <ButtonLink to={`/app/events/${event.eventId}`} variant="secondary">
+            Back to event
+          </ButtonLink>
           <ButtonLink to="/app/events" variant="secondary">
             Back to events
           </ButtonLink>
