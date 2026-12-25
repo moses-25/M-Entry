@@ -62,7 +62,7 @@ export function FormField({
     Children.count(children) === 1 && isValidElement(children) ? children : null
   const isSupportedChild = Boolean(child && child.type !== Fragment)
 
-  if (import.meta.env.DEV && !isSupportedChild) {
+  if (import.meta.env?.DEV && !isSupportedChild) {
     console.warn(
       'FormField expects a single form control element child (not a fragment or multiple children). ' +
         'Label, description, and validation attributes cannot be applied automatically.',
