@@ -106,6 +106,10 @@ export function resetMockTicketTiers() {
   resetState()
 }
 
+export function getMockTicketTierRecords() {
+  return ticketTiers.map((tier) => ({ ...tier }))
+}
+
 export class TicketTierServiceError extends Error {
   constructor(message, options = {}) {
     super(message)

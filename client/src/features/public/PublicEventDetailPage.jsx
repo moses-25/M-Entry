@@ -106,14 +106,16 @@ function PublicEventDetailContent({ eventId }) {
             Getting tickets
           </h2>
           <p className="mt-2 text-sm text-(--color-text-muted)">
-            Ticket categories, availability, and checkout are not connected to a
-            backend yet. Public ticketing endpoints are pending implementation
-            and approval.
+            Ticket selection and checkout use temporary in-memory demo state.
+            Real payment confirmation must come from approved backend payment
+            endpoints and provider callbacks.
           </p>
           <div className="mt-5 flex flex-col gap-2">
-            <ButtonLink to="/login">Sign in</ButtonLink>
-            <ButtonLink to="/register" variant="secondary">
-              Create account
+            <ButtonLink to={`/events/${event.eventId}/checkout`}>
+              Choose tickets
+            </ButtonLink>
+            <ButtonLink to="/login" variant="secondary">
+              Sign in
             </ButtonLink>
           </div>
         </Card>
