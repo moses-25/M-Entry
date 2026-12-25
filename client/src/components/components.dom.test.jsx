@@ -1,6 +1,6 @@
 import { afterEach, test } from 'vitest'
 import assert from 'node:assert/strict'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import {
   Badge,
@@ -10,6 +10,7 @@ import {
   Container,
   FormField,
   Input,
+  SkipLink,
   Spinner,
   Textarea,
 } from './index.js'
@@ -123,4 +124,39 @@ test('FormField supports textarea controls and helper text without an error', ()
   assert.equal(textarea.rows, 2)
   assert.equal(textarea.getAttribute('aria-describedby'), helper.getAttribute('id'))
   assert.equal(textarea.hasAttribute('aria-invalid'), false)
+})
+
+test('SkipLink moves keyboard focus to the main content target', () => {
+  render(
+    <>
+      <SkipLink />
+      <main id="main-content" tabIndex={-1}>
+        Main content
+      </main>
+    </>,
+  )
+
+  const skipLink = screen.getByRole('link', { name: 'Skip to main content' })
+  const main = screen.getByRole('main')
+  fireEvent.click(skipLink)
+
+  assert.equal(document.activeElement, main)
+})
+
+test('form controls use the accessible control boundary token', () => {
+  render(
+    <>
+      <Input aria-label="Event title" />
+      <Textarea aria-label="Description" />
+    </>,
+  )
+
+  assert.match(
+    screen.getByLabelText('Event title').className,
+    /border-\(--color-border-control\)/,
+  )
+  assert.match(
+    screen.getByLabelText('Description').className,
+    /border-\(--color-border-control\)/,
+  )
 })

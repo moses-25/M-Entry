@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../auth/useAuth.js'
-import { AUTH_STATUS } from '../auth/authContext.js'
 import {
   OrganizationServiceError,
   getMyOrganization,
@@ -28,8 +27,9 @@ function toNotice(removedOrganization) {
 }
 
 function OrganizationSession({ user, children }) {
+  const userId = user?.userId ?? null
   const [state, setState] = useState({
-    status: ORGANIZATION_STATUS.LOADING,
+    status: ORGANIZATION_STATUS.IDLE,
     organizations: [],
     activeOrganizationId: null,
     switchingOrganizationId: null,
@@ -39,11 +39,24 @@ function OrganizationSession({ user, children }) {
   const requestIdRef = useRef(0)
 
   useEffect(() => {
-    let active = true
     const requestId = requestIdRef.current + 1
     requestIdRef.current = requestId
 
-    listMyOrganizations(user.userId)
+    if (!userId) {
+      setState({
+        status: ORGANIZATION_STATUS.IDLE,
+        organizations: [],
+        activeOrganizationId: null,
+        switchingOrganizationId: null,
+        error: null,
+        notice: null,
+      })
+      return undefined
+    }
+
+    let active = true
+
+    listMyOrganizations(userId)
       .then((organizations) => {
         if (!active || requestId !== requestIdRef.current) {
           return
@@ -75,9 +88,12 @@ function OrganizationSession({ user, children }) {
     return () => {
       active = false
     }
-  }, [user.userId])
+  }, [userId])
 
   const refreshOrganizations = useCallback(async () => {
+    if (!userId) {
+      return
+    }
     const requestId = requestIdRef.current + 1
     requestIdRef.current = requestId
     const previousActiveId = state.activeOrganizationId
@@ -91,7 +107,7 @@ function OrganizationSession({ user, children }) {
     }))
 
     try {
-      const organizations = await listMyOrganizations(user.userId)
+      const organizations = await listMyOrganizations(userId)
       if (requestId !== requestIdRef.current) {
         return
       }
@@ -133,11 +149,11 @@ function OrganizationSession({ user, children }) {
           'Organizations could not be refreshed. Check your connection and try again.',
       }))
     }
-  }, [state.organizations, state.activeOrganizationId, user.userId])
+  }, [state.organizations, state.activeOrganizationId, userId])
 
   const selectOrganization = useCallback(
     async (organizationId) => {
-      if (!organizationId) {
+      if (!userId || !organizationId) {
         return
       }
 
@@ -151,7 +167,7 @@ function OrganizationSession({ user, children }) {
       }))
 
       try {
-        const organization = await getMyOrganization(user.userId, organizationId)
+        const organization = await getMyOrganization(userId, organizationId)
         if (requestId !== requestIdRef.current) {
           return
         }
@@ -209,7 +225,7 @@ function OrganizationSession({ user, children }) {
         })
       }
     },
-    [user.userId],
+    [userId],
   )
 
   const clearError = useCallback(() => {
@@ -224,8 +240,11 @@ function OrganizationSession({ user, children }) {
         organization.organizationId === state.activeOrganizationId,
     ) ?? null
 
-  const value = useMemo(
-    () => ({
+  const value = useMemo(() => {
+    if (!userId) {
+      return EMPTY_VALUE
+    }
+    return {
       status: state.status,
       organizations: state.organizations,
       activeOrganization,
@@ -235,15 +254,15 @@ function OrganizationSession({ user, children }) {
       selectOrganization,
       refreshOrganizations,
       clearError,
-    }),
-    [
-      state,
-      activeOrganization,
-      selectOrganization,
-      refreshOrganizations,
-      clearError,
-    ],
-  )
+    }
+  }, [
+    userId,
+    state,
+    activeOrganization,
+    selectOrganization,
+    refreshOrganizations,
+    clearError,
+  ])
 
   return (
     <OrganizationContext.Provider value={value}>
@@ -252,19 +271,17 @@ function OrganizationSession({ user, children }) {
   )
 }
 
+/**
+ * OrganizationProvider keeps a single stable provider tree across
+ * authentication transitions. Mounting a different provider element when a
+ * user signs in would unmount the router subtree and break route focus and
+ * deep-link navigation.
+ */
 export function OrganizationProvider({ children }) {
-  const { status, user } = useAuth()
-
-  if (status !== AUTH_STATUS.AUTHENTICATED || !user) {
-    return (
-      <OrganizationContext.Provider value={EMPTY_VALUE}>
-        {children}
-      </OrganizationContext.Provider>
-    )
-  }
+  const { user } = useAuth()
 
   return (
-    <OrganizationSession key={user.userId} user={user}>
+    <OrganizationSession user={user}>
       {children}
     </OrganizationSession>
   )

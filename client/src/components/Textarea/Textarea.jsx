@@ -24,12 +24,12 @@ export function Textarea({
         'border',
         error
           ? 'border-(--color-danger)'
-          : 'border-(--color-border-subtle)',
+          : 'border-(--color-border-control)',
         'transition-colors duration-(--duration-fast)',
-        'hover:border-(--color-brand-cobalt)',
+        'hover:border-(--color-info)',
         error
           ? 'focus:border-(--color-danger)'
-          : 'focus:border-(--color-brand-cobalt)',
+          : 'focus:border-(--color-info)',
         'disabled:opacity-50 disabled:cursor-not-allowed',
         className,
       ]

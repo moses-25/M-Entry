@@ -1,9 +1,10 @@
 import { Link } from 'react-router'
-import { ButtonLink, Container } from '../../components/index.js'
+import { ButtonLink, Container, SkipLink } from '../../components/index.js'
 
 export function PublicLayout({ children }) {
   return (
     <div className="flex min-h-screen flex-col">
+      <SkipLink />
       <header className="border-b border-(--color-border-subtle)">
         <Container className="flex flex-wrap items-center justify-between gap-4 py-4">
           <Link
@@ -37,7 +38,11 @@ export function PublicLayout({ children }) {
         </Container>
       </header>
 
-      <main className="flex-1 py-8 sm:py-12">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 py-8 focus:outline-none sm:py-12"
+      >
         <Container>{children}</Container>
       </main>
 

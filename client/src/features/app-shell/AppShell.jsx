@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
-import { Link, NavLink, Outlet } from 'react-router'
+import { useEffect, useRef, useState } from 'react'
+import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { API_FORBIDDEN_EVENT } from '../../api/index.js'
-import { Badge, Button } from '../../components/index.js'
+import { Badge, Button, SkipLink } from '../../components/index.js'
 import { OrganizationSwitcher } from '../organizations/components/OrganizationSwitcher.jsx'
 import { WORKSPACE_KINDS } from './workspaceContext.js'
 import { useWorkspace } from './useWorkspace.js'
@@ -111,8 +111,11 @@ function SidebarContent({
 }
 
 export function AppShell() {
-  const [menuOpen, setMenuOpen] = useState(false)
+  const [menuPathname, setMenuPathname] = useState(null)
   const [forbiddenMessage, setForbiddenMessage] = useState(null)
+  const menuButtonRef = useRef(null)
+  const { pathname } = useLocation()
+  const menuOpen = menuPathname === pathname
   const { user, logout, workspace, navigation } = useWorkspace()
 
   useEffect(() => {
@@ -131,7 +134,8 @@ export function AppShell() {
     }
     const handleKeyDown = (event) => {
       if (event.key === 'Escape') {
-        setMenuOpen(false)
+        setMenuPathname(null)
+        menuButtonRef.current?.focus()
       }
     }
     window.addEventListener('keydown', handleKeyDown)
@@ -140,6 +144,7 @@ export function AppShell() {
 
   return (
     <div className="min-h-svh lg:flex">
+      <SkipLink />
       <aside className="sticky top-0 hidden h-svh w-64 shrink-0 border-r border-(--color-border-subtle) bg-(--color-surface-card) lg:flex lg:flex-col">
         <SidebarContent
           workspace={workspace}
@@ -153,12 +158,17 @@ export function AppShell() {
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-(--color-border-subtle) bg-(--color-surface-primary) px-4 lg:hidden">
           <Brand />
           <Button
+            ref={menuButtonRef}
             type="button"
             variant="secondary"
             size="sm"
             aria-expanded={menuOpen}
             aria-controls="mobile-workspace-navigation"
-            onClick={() => setMenuOpen((open) => !open)}
+            onClick={() =>
+              setMenuPathname((current) =>
+                current === pathname ? null : pathname,
+              )
+            }
           >
             {menuOpen ? 'Close' : 'Menu'}
           </Button>
@@ -174,14 +184,18 @@ export function AppShell() {
                 workspace={workspace}
                 navigation={navigation}
                 user={user}
-                onNavigate={() => setMenuOpen(false)}
+                onNavigate={() => setMenuPathname(null)}
                 onLogout={logout}
               />
             </div>
           </div>
         )}
 
-        <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="flex-1 px-4 py-6 focus:outline-none sm:px-6 lg:px-8 lg:py-8"
+        >
           {forbiddenMessage && (
             <div
               role="alert"
