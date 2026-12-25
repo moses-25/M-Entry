@@ -1,4 +1,4 @@
-import { Badge, Card, Spinner } from '../../components/index.js'
+import { Badge, Button, Card, Spinner } from '../../components/index.js'
 import { BackendIntegrationCard } from '../integration/BackendIntegrationCard.jsx'
 import { ORGANIZATION_STATUS } from '../organizations/organizationContext.js'
 import { WORKSPACE_KINDS } from './workspaceContext.js'
@@ -77,6 +77,8 @@ function RoleContextCard({ workspace }) {
 function OrganizationContextCard({
   activeOrganization,
   organizationStatus,
+  organizationError,
+  onRetryOrganization,
   isManager,
 }) {
   if (organizationStatus === ORGANIZATION_STATUS.LOADING) {
@@ -86,6 +88,21 @@ function OrganizationContextCard({
           <Spinner label="Loading active organization" />
           <p role="status">Loading active organization…</p>
         </div>
+      </Card>
+    )
+  }
+
+  if (organizationStatus === ORGANIZATION_STATUS.ERROR) {
+    return (
+      <Card role="alert">
+        <h2 className="mb-2 text-xl">Unable to load organization</h2>
+        <p className="mb-4 text-(--color-text-muted)">
+          {organizationError ??
+            'Organizations could not be loaded. Check your connection and try again.'}
+        </p>
+        <Button type="button" variant="secondary" onClick={onRetryOrganization}>
+          Try again
+        </Button>
       </Card>
     )
   }
@@ -145,6 +162,8 @@ function OrganizerDashboard({
   user,
   activeOrganization,
   organizationStatus,
+  organizationError,
+  onRetryOrganization,
 }) {
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(18rem,0.8fr)]">
@@ -152,6 +171,8 @@ function OrganizerDashboard({
         <OrganizationContextCard
           activeOrganization={activeOrganization}
           organizationStatus={organizationStatus}
+          organizationError={organizationError}
+          onRetryOrganization={onRetryOrganization}
           isManager={workspace.kind === WORKSPACE_KINDS.MANAGER}
         />
         <RoleContextCard workspace={workspace} />
@@ -186,6 +207,8 @@ export function DashboardPage() {
     workspace,
     activeOrganization,
     organizationStatus,
+    organizationError,
+    refreshOrganizations,
   } = useWorkspace()
   const isOrganizerWorkspace = [
     WORKSPACE_KINDS.LOADING,
@@ -212,6 +235,8 @@ export function DashboardPage() {
           user={user}
           activeOrganization={activeOrganization}
           organizationStatus={organizationStatus}
+          organizationError={organizationError}
+          onRetryOrganization={refreshOrganizations}
         />
       ) : (
         <FocusedWorkspaceCard workspace={workspace} user={user} />

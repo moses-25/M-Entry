@@ -28,14 +28,16 @@ function toNotice(removedOrganization) {
 
 function OrganizationSession({ user, children }) {
   const userId = user?.userId ?? null
-  const [state, setState] = useState({
-    status: ORGANIZATION_STATUS.IDLE,
+  const [state, setState] = useState(() => ({
+    status: userId
+      ? ORGANIZATION_STATUS.LOADING
+      : ORGANIZATION_STATUS.IDLE,
     organizations: [],
     activeOrganizationId: null,
     switchingOrganizationId: null,
     error: null,
     notice: null,
-  })
+  }))
   const requestIdRef = useRef(0)
 
   useEffect(() => {
@@ -53,6 +55,15 @@ function OrganizationSession({ user, children }) {
       })
       return undefined
     }
+
+    setState({
+      status: ORGANIZATION_STATUS.LOADING,
+      organizations: [],
+      activeOrganizationId: null,
+      switchingOrganizationId: null,
+      error: null,
+      notice: null,
+    })
 
     let active = true
 
@@ -244,8 +255,12 @@ function OrganizationSession({ user, children }) {
     if (!userId) {
       return EMPTY_VALUE
     }
+    const status =
+      state.status === ORGANIZATION_STATUS.IDLE
+        ? ORGANIZATION_STATUS.LOADING
+        : state.status
     return {
-      status: state.status,
+      status,
       organizations: state.organizations,
       activeOrganization,
       switchingOrganizationId: state.switchingOrganizationId,

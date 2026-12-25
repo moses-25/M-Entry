@@ -14,6 +14,8 @@ export function useWorkspace() {
     activeOrganization,
     status: organizationStatus,
     organizations,
+    error: organizationError,
+    refreshOrganizations,
   } = useOrganizations()
   const workspace = useMemo(() => {
     const resolved = resolveWorkspaceContext(user, activeOrganization)
@@ -46,6 +48,8 @@ export function useWorkspace() {
     navigation,
     activeOrganization,
     organizationStatus,
+    organizationError,
     organizationCount: organizations.length,
+    refreshOrganizations,
   }
 }
