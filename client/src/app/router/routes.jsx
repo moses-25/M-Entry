@@ -10,6 +10,7 @@ import { OrganizerRoute } from '../../features/events/OrganizerRoute.jsx'
 import { TicketTiersPage } from '../../features/events/TicketTiersPage.jsx'
 import { LandingPage } from '../../features/landing/LandingPage.jsx'
 import { NotFoundPage } from '../../features/not-found/NotFoundPage.jsx'
+import { OrdersPage } from '../../features/orders/OrdersPage.jsx'
 
 /**
  * Declarative route table for M-Entry.
@@ -83,6 +84,14 @@ export const routes = [
         element: (
           <OrganizerRoute>
             <TicketTiersPage />
+          </OrganizerRoute>
+        ),
+      },
+      {
+        path: 'orders',
+        element: (
+          <OrganizerRoute>
+            <OrdersPage />
           </OrganizerRoute>
         ),
       },
