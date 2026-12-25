@@ -77,6 +77,10 @@ export function resetMockEvents() {
   resetState()
 }
 
+export function getMockEventRecords() {
+  return events.map((event) => ({ ...event }))
+}
+
 export class EventServiceError extends Error {
   constructor(message, options = {}) {
     super(message)
