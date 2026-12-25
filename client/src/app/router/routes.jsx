@@ -4,6 +4,8 @@ import { LoginPage } from '../../features/auth/LoginPage.jsx'
 import { ProtectedRoute } from '../../features/auth/ProtectedRoute.jsx'
 import { RegisterPage } from '../../features/auth/RegisterPage.jsx'
 import { CheckoutPage } from '../../features/checkout/CheckoutPage.jsx'
+import { CheckInEventPage } from '../../features/checkin/CheckInEventPage.jsx'
+import { CheckInEventsPage } from '../../features/checkin/CheckInEventsPage.jsx'
 import { EventDetailPage } from '../../features/events/EventDetailPage.jsx'
 import { EventFormPage } from '../../features/events/EventFormPage.jsx'
 import { EventListPage } from '../../features/events/EventListPage.jsx'
@@ -71,6 +73,14 @@ export const routes = [
       {
         path: 'tickets/:ticketId',
         element: <TicketDetailPage />,
+      },
+      {
+        path: 'check-in',
+        element: <CheckInEventsPage />,
+      },
+      {
+        path: 'check-in/:eventId',
+        element: <CheckInEventPage />,
       },
       {
         path: 'events',

@@ -79,7 +79,8 @@ test('usher context exposes only assigned check-in workflows', () => {
   assert.equal(workspace.capabilities.personalTickets, false)
   assert.equal(workspace.organizationScoped, false)
   assert.deepEqual(getWorkspaceNavigation(workspace), [
-    { label: 'Check-in overview', to: '/app', end: true },
+    { label: 'Overview', to: '/app', end: true },
+    { label: 'Assigned check-in', to: '/app/check-in', end: false },
   ])
 })
 
