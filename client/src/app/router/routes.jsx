@@ -14,6 +14,8 @@ import { NotFoundPage } from '../../features/not-found/NotFoundPage.jsx'
 import { OrdersPage } from '../../features/orders/OrdersPage.jsx'
 import { PublicEventDetailPage } from '../../features/public/PublicEventDetailPage.jsx'
 import { PublicEventListPage } from '../../features/public/PublicEventListPage.jsx'
+import { TicketDetailPage } from '../../features/tickets/TicketDetailPage.jsx'
+import { TicketWalletPage } from '../../features/tickets/TicketWalletPage.jsx'
 
 /**
  * Declarative route table for M-Entry.
@@ -61,6 +63,14 @@ export const routes = [
       {
         index: true,
         element: <DashboardPage />,
+      },
+      {
+        path: 'tickets',
+        element: <TicketWalletPage />,
+      },
+      {
+        path: 'tickets/:ticketId',
+        element: <TicketDetailPage />,
       },
       {
         path: 'events',
