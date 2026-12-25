@@ -263,3 +263,33 @@ test('assigned usher can scan a ticket, see duplicate feedback, and offline safe
     true,
   )
 })
+
+test('mobile workspace navigation closes with Escape and restores focus', async () => {
+  renderApp('/login')
+
+  fireEvent.click(
+    screen.getByRole('button', { name: /amina@example\.com/i }),
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+
+  const menuButton = await screen.findByRole(
+    'button',
+    { name: 'Menu' },
+    FIND_OPTIONS,
+  )
+  assert.equal(menuButton.getAttribute('aria-expanded'), 'false')
+  assert.equal(document.getElementById('mobile-workspace-navigation'), null)
+
+  fireEvent.click(menuButton)
+
+  const drawer = document.getElementById('mobile-workspace-navigation')
+  assert.ok(drawer)
+  assert.match(drawer.textContent, /Sign out/)
+  assert.equal(menuButton.getAttribute('aria-expanded'), 'true')
+
+  fireEvent.keyDown(window, { key: 'Escape' })
+
+  assert.equal(document.getElementById('mobile-workspace-navigation'), null)
+  assert.equal(menuButton.getAttribute('aria-expanded'), 'false')
+  assert.equal(document.activeElement, menuButton)
+})

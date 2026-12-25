@@ -70,8 +70,10 @@
   --color-lime-hover:         #C2EE1E;
   --color-lime-active:        #B8E01A;
 
-  /* Hover border for secondary button */
-  --color-cobalt-hover:       #1E6FE8;
+  --color-cobalt-border:       #1E6FE8;
+  --color-cobalt-border-hover: #3B82F6;
+
+  --color-border-control:      #6B7280;
 
   /* --- Typography families --- */
   --font-display: "Barlow Condensed", "Arial Narrow", Arial, sans-serif;
@@ -182,6 +184,7 @@
     font-family: var(--font-body);
     font-size: var(--text-base);
     line-height: 1.6;
+    overflow-wrap: break-word;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }

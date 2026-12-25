@@ -11,8 +11,8 @@ const variantClasses = {
   secondary: [
     'bg-transparent text-(--color-text-primary)',
     'font-medium',
-    'border border-(--color-brand-cobalt)',
-    'hover:bg-(--color-surface-raised) hover:border-(--color-cobalt-hover)',
+    'border border-(--color-cobalt-border)',
+    'hover:bg-(--color-surface-raised) hover:border-(--color-cobalt-border-hover)',
     'active:bg-(--color-surface-card)',
     'disabled:border-(--color-border-subtle) disabled:text-(--color-text-muted)',
   ].join(' '),

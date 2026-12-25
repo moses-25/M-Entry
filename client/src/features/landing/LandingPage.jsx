@@ -1,4 +1,4 @@
-import { ButtonLink, Container } from '../../components/index.js'
+import { ButtonLink, Container, SkipLink } from '../../components/index.js'
 
 /**
  * LandingPage — the initial public entry point for M-Entry.
@@ -10,25 +10,30 @@ import { ButtonLink, Container } from '../../components/index.js'
  */
 export function LandingPage() {
   return (
-    <main className="flex flex-col flex-1">
-      <section className="flex flex-col flex-1 items-center justify-center py-20">
-        <Container className="text-center">
-          <h1
-            className="text-7xl font-black uppercase tracking-tight text-white mb-4"
-          >
-            M-<span className="text-(--color-brand-lime)">ENTRY</span>
-          </h1>
-          <p className="text-xl text-(--color-text-muted) max-w-lg mx-auto">
-            Mobile event ticketing and attendee management.
-          </p>
-          <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <ButtonLink to="/events">Discover events</ButtonLink>
-            <ButtonLink to="/login" variant="secondary">
-              Sign in
-            </ButtonLink>
-          </div>
-        </Container>
-      </section>
-    </main>
+    <>
+      <SkipLink />
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex min-h-svh flex-1 flex-col focus:outline-none"
+      >
+        <section className="flex flex-1 flex-col items-center justify-center py-20">
+          <Container className="text-center">
+            <h1 className="mb-4 text-7xl font-black uppercase tracking-tight text-white">
+              M-<span className="text-(--color-brand-lime)">ENTRY</span>
+            </h1>
+            <p className="mx-auto max-w-lg text-xl text-(--color-text-muted)">
+              Mobile event ticketing and attendee management.
+            </p>
+            <div className="mt-8 flex flex-wrap justify-center gap-3">
+              <ButtonLink to="/events">Discover events</ButtonLink>
+              <ButtonLink to="/login" variant="secondary">
+                Sign in
+              </ButtonLink>
+            </div>
+          </Container>
+        </section>
+      </main>
+    </>
   )
 }

@@ -95,7 +95,7 @@ export function OrganizationSwitcher({ showHint = false }) {
           onChange={(event) => selectOrganization(event.target.value)}
           disabled={isSwitching}
           aria-describedby={error ? errorId : showHint ? hintId : undefined}
-          className="h-10 w-full rounded-(--radius-md) border border-(--color-border-subtle) bg-(--color-surface-raised) px-3 text-(--color-text-primary) sm:max-w-sm"
+          className="h-10 w-full rounded-(--radius-md) border border-(--color-border-control) bg-(--color-surface-raised) px-3 text-(--color-text-primary) transition-colors duration-(--duration-fast) hover:border-(--color-info) focus:border-(--color-info) disabled:cursor-not-allowed disabled:opacity-50 sm:max-w-sm"
         >
           {organizations.map((organization) => (
             <option
