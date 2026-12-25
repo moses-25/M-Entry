@@ -28,6 +28,11 @@ tests stay as plain JavaScript modules.
 - **Dashboard API integration test**: stubs `fetch` at the network boundary to
   verify the real `/health` and `/ready` contract mapping, documented readiness
   `503` handling, retry, and independent failure reporting.
+- **Production serving configuration test**: verifies the Dockerfile build-time
+  API URL boundary, `.dockerignore` exclusion of local env files, Nginx SPA
+  fallback/caching/api-proxy directives, and Compose production profile settings.
+  Live Docker image and Nginx serving checks are recorded in the
+  [Frontend Docker Environment](frontend-docker-environment.md) guide.
 - **Workflow tests**: mount the real route table with `createMemoryRouter` and
   the application providers using the in-memory mock services:
   - protected ticket deep link redirects to login, then reopens the requested

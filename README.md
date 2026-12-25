@@ -52,7 +52,7 @@ For the client unit, component, network-boundary, and workflow test setup, see t
 
 For the local Docker-based backend environment, see the [Docker Development Environment](docs/development/docker-development.md) guide.
 
-For Dockerized frontend development and production serving, see the [Frontend Docker Environment](client/docs/development/frontend-docker-environment.md) guide.
+For Dockerized frontend development, production serving verification, and the [chosen deployment path](client/docs/development/frontend-docker-environment.md#deployment-path) versus Vercel source deployment, see the [Frontend Docker Environment](client/docs/development/frontend-docker-environment.md) guide.
 
 Refer to the documentation directory for architecture decisions, requirements, diagrams, and development guidelines.
 
