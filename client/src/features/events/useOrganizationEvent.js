@@ -42,5 +42,9 @@ export function useOrganizationEvent({
     setReloadToken((token) => token + 1)
   }
 
-  return { ...state, reload }
+  function replaceEvent(nextEvent) {
+    setState({ status: 'ready', event: nextEvent, error: null })
+  }
+
+  return { ...state, reload, replaceEvent }
 }

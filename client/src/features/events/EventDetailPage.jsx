@@ -8,6 +8,7 @@ import {
 } from '../../components/index.js'
 import { useWorkspace } from '../app-shell/useWorkspace.js'
 import { MockEventNotice } from './components/MockEventNotice.jsx'
+import { EventLifecycleActions } from './components/EventLifecycleActions.jsx'
 import {
   canEditEvent,
   formatEventDateTime,
@@ -23,11 +24,12 @@ function EventDetailContent({
   organizationName,
 }) {
   const location = useLocation()
-  const { status, event, error, reload } = useOrganizationEvent({
-    userId,
-    organizationId,
-    eventId,
-  })
+  const { status, event, error, reload, replaceEvent } =
+    useOrganizationEvent({
+      userId,
+      organizationId,
+      eventId,
+    })
 
   if (status === 'loading') {
     return (
@@ -169,6 +171,15 @@ function EventDetailContent({
           </p>
         )}
       </Card>
+
+      <div className="mt-6">
+        <EventLifecycleActions
+          event={event}
+          userId={userId}
+          organizationId={organizationId}
+          onEventUpdated={replaceEvent}
+        />
+      </div>
     </>
   )
 }
