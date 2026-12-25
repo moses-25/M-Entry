@@ -1,17 +1,30 @@
-import { createElement, useEffect } from 'react'
+import { Fragment, createElement, useEffect } from 'react'
 import { afterEach, beforeEach, test, vi } from 'vitest'
 import assert from 'node:assert/strict'
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { API_UNAUTHORIZED_EVENT } from '../../api/index.js'
 import { AuthProvider } from './AuthProvider.jsx'
+import { LoginPage } from './LoginPage.jsx'
 import { ProtectedRoute } from './ProtectedRoute.jsx'
+import {
+  AUTH_REQUEST_SUPERSEDED_CODE,
+  AuthRequestSupersededError,
+} from './authContext.js'
 import { useAuth } from './useAuth.js'
 import {
   AuthServiceError,
   login as loginRequest,
 } from './mockAuth.js'
 import {
+  MOCK_SESSION_TTL_MS,
   clearMockSession,
   createMockSession,
   getMockSession,
@@ -68,6 +81,86 @@ function loginResult(user) {
   return {
     authMode: 'mock',
     user,
+  }
+}
+
+async function captureRejection(promise) {
+  try {
+    await promise
+    return null
+  } catch (error) {
+    return error
+  }
+}
+
+function assertSuperseded(error) {
+  assert.ok(error instanceof AuthRequestSupersededError)
+  assert.equal(error.code, AUTH_REQUEST_SUPERSEDED_CODE)
+}
+
+function renderLoginPage() {
+  const authRef = { current: null }
+  render(
+    createElement(
+      MemoryRouter,
+      { initialEntries: ['/login'] },
+      createElement(
+        AuthProvider,
+        null,
+        createElement(
+          Routes,
+          null,
+          createElement(Route, {
+            path: '/login',
+            element: createElement(
+              Fragment,
+              null,
+              createElement(LoginPage),
+              createElement(AuthProbe, { authRef }),
+            ),
+          }),
+          createElement(Route, {
+            path: '/app',
+            element: createElement('p', null, 'Workspace destination'),
+          }),
+        ),
+      ),
+    ),
+  )
+  return {
+    get auth() {
+      return authRef.current
+    },
+  }
+}
+
+function fillAndSubmitLogin({
+  email = USER_A.email,
+  password = 'DemoPass123!',
+} = {}) {
+  fireEvent.change(screen.getByLabelText(/Email address/), {
+    target: { value: email },
+  })
+  fireEvent.change(screen.getByLabelText(/Password/), {
+    target: { value: password },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+}
+
+function captureExpiryTimers() {
+  const scheduled = []
+  const originalSetTimeout = globalThis.setTimeout
+  const setTimeoutSpy = vi
+    .spyOn(globalThis, 'setTimeout')
+    .mockImplementation((callback, delay, ...args) => {
+      scheduled.push({ callback, delay })
+      return originalSetTimeout(callback, delay, ...args)
+    })
+  return {
+    scheduled,
+    restore() {
+      setTimeoutSpy.mockRestore()
+    },
   }
 }
 
@@ -132,7 +225,7 @@ afterEach(() => {
   clearMockSession()
 })
 
-test('a delayed login success cannot re-authenticate after logout', async () => {
+test('a delayed login success after logout rejects as superseded and cannot re-authenticate', async () => {
   const view = renderAuth()
   await waitForStatus('unauthenticated')
 
@@ -161,10 +254,12 @@ test('a delayed login success cannot re-authenticate after logout', async () => 
   })
   assert.equal(getMockSession(), null)
 
+  let loginError
   await act(async () => {
     pendingLogin.resolve(loginResult(USER_A))
-    await loginPromise
+    loginError = await captureRejection(loginPromise)
   })
+  assertSuperseded(loginError)
 
   assert.deepEqual(readAuthState(), {
     status: 'unauthenticated',
@@ -175,7 +270,7 @@ test('a delayed login success cannot re-authenticate after logout', async () => 
   assert.equal(getMockSession(), null)
 })
 
-test('a delayed login failure after logout leaves the signed-out state intact', async () => {
+test('a delayed login failure after logout rejects as superseded and leaves the signed-out state intact', async () => {
   const view = renderAuth()
   await waitForStatus('unauthenticated')
 
@@ -193,14 +288,16 @@ test('a delayed login failure after logout leaves the signed-out state intact', 
     view.auth.logout()
   })
 
+  let loginError
   await act(async () => {
     pendingLogin.reject(
       new AuthServiceError('Email or password is incorrect.', {
         code: 'invalid_credentials',
       }),
     )
-    await loginPromise.catch(() => {})
+    loginError = await captureRejection(loginPromise)
   })
+  assertSuperseded(loginError)
 
   assert.deepEqual(readAuthState(), {
     status: 'unauthenticated',
@@ -211,7 +308,7 @@ test('a delayed login failure after logout leaves the signed-out state intact', 
   assert.equal(getMockSession(), null)
 })
 
-test('a delayed login success cannot re-authenticate after session expiry', async () => {
+test('a delayed login success after session expiry rejects as superseded and cannot re-authenticate', async () => {
   vi.useFakeTimers()
   const session = createMockSession(USER_A, { ttlMs: 1000 })
   const restoreRequest = createDeferred()
@@ -250,10 +347,12 @@ test('a delayed login success cannot re-authenticate after session expiry', asyn
   })
   assert.equal(getMockSession(), null)
 
+  let loginError
   await act(async () => {
     pendingLogin.resolve(loginResult(USER_B))
-    await loginPromise
+    loginError = await captureRejection(loginPromise)
   })
+  assertSuperseded(loginError)
 
   assert.deepEqual(readAuthState(), {
     status: 'unauthenticated',
@@ -264,7 +363,7 @@ test('a delayed login success cannot re-authenticate after session expiry', asyn
   assert.equal(getMockSession(), null)
 })
 
-test('an unauthorized response invalidates an authenticated session while login is pending', async () => {
+test('an unauthorized response invalidates an authenticated session and marks a pending login success superseded', async () => {
   const session = createMockSession(USER_A)
   restoreMockSession.mockResolvedValueOnce(session)
 
@@ -294,10 +393,12 @@ test('an unauthorized response invalidates an authenticated session while login 
   })
   assert.equal(getMockSession(), null)
 
+  let loginError
   await act(async () => {
     pendingLogin.resolve(loginResult(USER_B))
-    await loginPromise
+    loginError = await captureRejection(loginPromise)
   })
+  assertSuperseded(loginError)
 
   assert.deepEqual(readAuthState(), {
     status: 'unauthenticated',
@@ -308,7 +409,7 @@ test('an unauthorized response invalidates an authenticated session while login 
   assert.equal(getMockSession(), null)
 })
 
-test('an unauthorized response invalidates a pending login from an unauthenticated session', async () => {
+test('an unauthorized response invalidates a pending login from an unauthenticated session and marks its success superseded', async () => {
   const view = renderAuth()
   await waitForStatus('unauthenticated')
 
@@ -334,10 +435,12 @@ test('an unauthorized response invalidates a pending login from an unauthenticat
     noticeType: 'error',
   })
 
+  let loginError
   await act(async () => {
     pendingLogin.resolve(loginResult(USER_A))
-    await loginPromise
+    loginError = await captureRejection(loginPromise)
   })
+  assertSuperseded(loginError)
 
   assert.deepEqual(readAuthState(), {
     status: 'unauthenticated',
@@ -371,10 +474,12 @@ test('an older overlapping login success is ignored while a newer login is pendi
     })
   })
 
+  let olderError
   await act(async () => {
     olderLogin.resolve(loginResult(USER_A))
-    await olderPromise
+    olderError = await captureRejection(olderPromise)
   })
+  assertSuperseded(olderError)
 
   assert.deepEqual(readAuthState(), {
     status: 'unauthenticated',
@@ -428,10 +533,12 @@ test('an older overlapping login success cannot overwrite a newer valid session'
   assert.equal(readAuthState().user, USER_B.email)
   assert.equal(getMockSession().user.email, USER_B.email)
 
+  let olderError
   await act(async () => {
     olderLogin.resolve(loginResult(USER_A))
-    await olderPromise
+    olderError = await captureRejection(olderPromise)
   })
+  assertSuperseded(olderError)
 
   assert.deepEqual(readAuthState(), {
     status: 'authenticated',
@@ -465,22 +572,25 @@ test('a newer login failure prevents an older login success from authenticating'
     })
   })
 
+  let newerError
   await act(async () => {
-    newerLogin.reject(
-      new AuthServiceError('Email or password is incorrect.', {
-        code: 'invalid_credentials',
-      }),
-    )
-    await newerPromise.catch(() => {})
+    const rejection = new AuthServiceError('Email or password is incorrect.', {
+      code: 'invalid_credentials',
+    })
+    newerLogin.reject(rejection)
+    newerError = await captureRejection(newerPromise)
+    assert.equal(newerError, rejection)
   })
 
   assert.equal(readAuthState().status, 'unauthenticated')
   assert.equal(getMockSession(), null)
 
+  let olderError
   await act(async () => {
     olderLogin.resolve(loginResult(USER_A))
-    await olderPromise
+    olderError = await captureRejection(olderPromise)
   })
+  assertSuperseded(olderError)
 
   assert.deepEqual(readAuthState(), {
     status: 'unauthenticated',
@@ -521,10 +631,12 @@ test('an older login failure cannot clear a newer valid session', async () => {
   assert.equal(readAuthState().user, USER_B.email)
   assert.equal(getMockSession().user.email, USER_B.email)
 
+  let olderError
   await act(async () => {
     olderLogin.reject(new Error('late failure'))
-    await olderPromise.catch(() => {})
+    olderError = await captureRejection(olderPromise)
   })
+  assertSuperseded(olderError)
 
   assert.deepEqual(readAuthState(), {
     status: 'authenticated',
@@ -632,6 +744,344 @@ test('a stale restore failure cannot clear a newer login session', async () => {
     noticeType: '',
   })
   assert.equal(getMockSession().user.email, USER_A.email)
+})
+
+test('a delayed login failure after an unauthorized response rejects as superseded and preserves the notice', async () => {
+  const view = renderAuth()
+  await waitForStatus('unauthenticated')
+
+  const pendingLogin = createDeferred()
+  loginRequest.mockReturnValueOnce(pendingLogin.promise)
+
+  let loginPromise
+  act(() => {
+    loginPromise = view.auth.login({
+      email: USER_A.email,
+      password: 'wrong-password',
+    })
+  })
+
+  act(() => {
+    window.dispatchEvent(new CustomEvent(API_UNAUTHORIZED_EVENT))
+  })
+
+  let loginError
+  await act(async () => {
+    pendingLogin.reject(
+      new AuthServiceError('Email or password is incorrect.', {
+        code: 'invalid_credentials',
+      }),
+    )
+    loginError = await captureRejection(loginPromise)
+  })
+  assertSuperseded(loginError)
+
+  assert.deepEqual(readAuthState(), {
+    status: 'unauthenticated',
+    user: '',
+    notice: 'Your session is no longer valid. Please sign in again.',
+    noticeType: 'error',
+  })
+  assert.equal(getMockSession(), null)
+})
+
+test('a delayed login failure after session expiry rejects as superseded and preserves the expiry notice', async () => {
+  vi.useFakeTimers()
+  const session = createMockSession(USER_A, { ttlMs: 1000 })
+  const restoreRequest = createDeferred()
+  restoreMockSession.mockReturnValueOnce(restoreRequest.promise)
+
+  const view = renderAuth()
+  await act(async () => {
+    restoreRequest.resolve(session)
+    await restoreRequest.promise
+  })
+  assert.equal(readAuthState().status, 'authenticated')
+
+  const pendingLogin = createDeferred()
+  loginRequest.mockReturnValueOnce(pendingLogin.promise)
+
+  let loginPromise
+  act(() => {
+    loginPromise = view.auth.login({
+      email: USER_B.email,
+      password: 'DemoPass123!',
+    })
+  })
+
+  act(() => {
+    vi.advanceTimersByTime(1000)
+  })
+  assert.deepEqual(readAuthState(), {
+    status: 'unauthenticated',
+    user: '',
+    notice: 'Your session has expired. Please sign in again.',
+    noticeType: 'error',
+  })
+
+  let loginError
+  await act(async () => {
+    pendingLogin.reject(new Error('Network request failed'))
+    loginError = await captureRejection(loginPromise)
+  })
+  assertSuperseded(loginError)
+
+  assert.deepEqual(readAuthState(), {
+    status: 'unauthenticated',
+    user: '',
+    notice: 'Your session has expired. Please sign in again.',
+    noticeType: 'error',
+  })
+  assert.equal(getMockSession(), null)
+})
+
+test('a current login rejection propagates the original error unchanged', async () => {
+  const view = renderAuth()
+  await waitForStatus('unauthenticated')
+
+  const rejection = new AuthServiceError('Email or password is incorrect.', {
+    code: 'invalid_credentials',
+    status: 401,
+  })
+  loginRequest.mockRejectedValueOnce(rejection)
+
+  let loginError
+  await act(async () => {
+    const loginPromise = view.auth.login({
+      email: USER_A.email,
+      password: 'wrong-password',
+    })
+    loginError = await captureRejection(loginPromise)
+  })
+
+  assert.equal(loginError, rejection)
+  assert.deepEqual(readAuthState(), {
+    status: 'unauthenticated',
+    user: '',
+    notice: '',
+    noticeType: '',
+  })
+  assert.equal(getMockSession(), null)
+})
+
+test('LoginPage silently ignores a stale credential error after unauthorized invalidation', async () => {
+  renderLoginPage()
+  await waitForStatus('unauthenticated')
+
+  const pendingLogin = createDeferred()
+  loginRequest.mockReturnValueOnce(pendingLogin.promise)
+  fillAndSubmitLogin({ password: 'wrong-password' })
+
+  act(() => {
+    window.dispatchEvent(new CustomEvent(API_UNAUTHORIZED_EVENT))
+  })
+
+  await act(async () => {
+    pendingLogin.reject(
+      new AuthServiceError('Email or password is incorrect.', {
+        code: 'invalid_credentials',
+        status: 401,
+      }),
+    )
+    await pendingLogin.promise.catch(() => {})
+  })
+
+  await waitFor(() => {
+    assert.ok(screen.getByRole('button', { name: 'Sign in' }))
+  })
+
+  assert.equal(
+    screen.getByRole('alert').textContent,
+    'Your session is no longer valid. Please sign in again.',
+  )
+  assert.equal(screen.queryByText('Email or password is incorrect.'), null)
+  assert.equal(screen.queryByText('Workspace destination'), null)
+})
+
+test('LoginPage silently ignores a stale network error after unauthorized invalidation', async () => {
+  renderLoginPage()
+  await waitForStatus('unauthenticated')
+
+  const pendingLogin = createDeferred()
+  loginRequest.mockReturnValueOnce(pendingLogin.promise)
+  fillAndSubmitLogin()
+
+  act(() => {
+    window.dispatchEvent(new CustomEvent(API_UNAUTHORIZED_EVENT))
+  })
+
+  await act(async () => {
+    pendingLogin.reject(new Error('Network request failed'))
+    await pendingLogin.promise.catch(() => {})
+  })
+
+  await waitFor(() => {
+    assert.ok(screen.getByRole('button', { name: 'Sign in' }))
+  })
+
+  assert.equal(
+    screen.getByRole('alert').textContent,
+    'Your session is no longer valid. Please sign in again.',
+  )
+  assert.equal(screen.queryByText('Unable to sign in. Please try again.'), null)
+  assert.equal(screen.queryByText('Workspace destination'), null)
+})
+
+test('LoginPage displays a current credential failure', async () => {
+  renderLoginPage()
+  await waitForStatus('unauthenticated')
+
+  loginRequest.mockRejectedValueOnce(
+    new AuthServiceError('Email or password is incorrect.', {
+      code: 'invalid_credentials',
+      status: 401,
+    }),
+  )
+  fillAndSubmitLogin({ password: 'wrong-password' })
+
+  await waitFor(() => {
+    assert.equal(
+      screen.getByRole('alert').textContent,
+      'Email or password is incorrect.',
+    )
+  })
+  assert.ok(screen.getByRole('button', { name: 'Sign in' }))
+  assert.equal(screen.queryByText('Workspace destination'), null)
+})
+
+test('LoginPage displays a current generic failure', async () => {
+  renderLoginPage()
+  await waitForStatus('unauthenticated')
+
+  loginRequest.mockRejectedValueOnce(new Error('Network request failed'))
+  fillAndSubmitLogin()
+
+  await waitFor(() => {
+    assert.equal(
+      screen.getByRole('alert').textContent,
+      'Unable to sign in. Please try again.',
+    )
+  })
+  assert.ok(screen.getByRole('button', { name: 'Sign in' }))
+  assert.equal(screen.queryByText('Workspace destination'), null)
+})
+
+test('an already-queued expiry callback from session A cannot invalidate session B, while B still expires at its own expiry', async () => {
+  vi.useFakeTimers()
+  const timers = captureExpiryTimers()
+  try {
+    const sessionA = createMockSession(USER_A, { ttlMs: 1000 })
+    const restoreRequest = createDeferred()
+    restoreMockSession.mockReturnValueOnce(restoreRequest.promise)
+
+    const view = renderAuth()
+    await act(async () => {
+      restoreRequest.resolve(sessionA)
+      await restoreRequest.promise
+    })
+    assert.equal(readAuthState().status, 'authenticated')
+    assert.equal(readAuthState().user, USER_A.email)
+
+    const timerA = timers.scheduled.find(({ delay }) => delay === 1000)
+    assert.ok(timerA, 'expected session A expiry timer to be scheduled')
+
+    loginRequest.mockReturnValueOnce(loginResult(USER_B))
+    await act(async () => {
+      await view.auth.login({
+        email: USER_B.email,
+        password: 'DemoPass123!',
+      })
+      timerA.callback()
+    })
+
+    assert.deepEqual(readAuthState(), {
+      status: 'authenticated',
+      user: USER_B.email,
+      notice: '',
+      noticeType: '',
+    })
+    assert.equal(getMockSession().user.email, USER_B.email)
+
+    act(() => {
+      vi.advanceTimersByTime(MOCK_SESSION_TTL_MS)
+    })
+
+    assert.deepEqual(readAuthState(), {
+      status: 'unauthenticated',
+      user: '',
+      notice: 'Your session has expired. Please sign in again.',
+      noticeType: 'error',
+    })
+    assert.equal(getMockSession(), null)
+  } finally {
+    timers.restore()
+  }
+})
+
+test('a stale expiry callback cannot overwrite a logout notice', async () => {
+  vi.useFakeTimers()
+  const timers = captureExpiryTimers()
+  try {
+    const sessionA = createMockSession(USER_A, { ttlMs: 1000 })
+    const restoreRequest = createDeferred()
+    restoreMockSession.mockReturnValueOnce(restoreRequest.promise)
+
+    const view = renderAuth()
+    await act(async () => {
+      restoreRequest.resolve(sessionA)
+      await restoreRequest.promise
+    })
+    const timerA = timers.scheduled.find(({ delay }) => delay === 1000)
+    assert.ok(timerA, 'expected session A expiry timer to be scheduled')
+
+    act(() => {
+      view.auth.logout()
+      timerA.callback()
+    })
+
+    assert.deepEqual(readAuthState(), {
+      status: 'unauthenticated',
+      user: '',
+      notice: 'You have been signed out.',
+      noticeType: 'info',
+    })
+    assert.equal(getMockSession(), null)
+  } finally {
+    timers.restore()
+  }
+})
+
+test('a stale expiry callback cannot overwrite an unauthorized notice', async () => {
+  vi.useFakeTimers()
+  const timers = captureExpiryTimers()
+  try {
+    const sessionA = createMockSession(USER_A, { ttlMs: 1000 })
+    const restoreRequest = createDeferred()
+    restoreMockSession.mockReturnValueOnce(restoreRequest.promise)
+
+    renderAuth()
+    await act(async () => {
+      restoreRequest.resolve(sessionA)
+      await restoreRequest.promise
+    })
+    const timerA = timers.scheduled.find(({ delay }) => delay === 1000)
+    assert.ok(timerA, 'expected session A expiry timer to be scheduled')
+
+    act(() => {
+      window.dispatchEvent(new CustomEvent(API_UNAUTHORIZED_EVENT))
+      timerA.callback()
+    })
+
+    assert.deepEqual(readAuthState(), {
+      status: 'unauthenticated',
+      user: '',
+      notice: 'Your session is no longer valid. Please sign in again.',
+      noticeType: 'error',
+    })
+    assert.equal(getMockSession(), null)
+  } finally {
+    timers.restore()
+  }
 })
 
 test('ProtectedRoute waits for authentication initialization before redirecting', async () => {

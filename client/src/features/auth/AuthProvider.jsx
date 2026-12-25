@@ -10,29 +10,45 @@ import {
   createMockSession,
   restoreMockSession,
 } from './mockSession.js'
-import { AUTH_STATUS, AuthContext } from './authContext.js'
+import {
+  AUTH_STATUS,
+  AuthContext,
+  AuthRequestSupersededError,
+} from './authContext.js'
 
 const INITIAL_STATE = {
   status: AUTH_STATUS.INITIALIZING,
   user: null,
   expiresAt: null,
+  sessionVersion: 0,
 }
 
 export function AuthProvider({ children }) {
   const [authState, setAuthState] = useState(INITIAL_STATE)
   const [sessionNotice, setSessionNotice] = useState(null)
   const authRequestIdRef = useRef(0)
+  const sessionVersionRef = useRef(0)
 
-  const expireSession = useCallback((message) => {
-    authRequestIdRef.current += 1
-    clearMockSession()
-    setAuthState({
-      status: AUTH_STATUS.UNAUTHENTICATED,
-      user: null,
-      expiresAt: null,
-    })
-    setSessionNotice({ type: 'error', message })
+  const bumpSessionVersion = useCallback(() => {
+    sessionVersionRef.current += 1
+    return sessionVersionRef.current
   }, [])
+
+  const expireSession = useCallback(
+    (message) => {
+      authRequestIdRef.current += 1
+      const sessionVersion = bumpSessionVersion()
+      clearMockSession()
+      setAuthState({
+        status: AUTH_STATUS.UNAUTHENTICATED,
+        user: null,
+        expiresAt: null,
+        sessionVersion,
+      })
+      setSessionNotice({ type: 'error', message })
+    },
+    [bumpSessionVersion],
+  )
 
   useEffect(() => {
     let active = true
@@ -46,26 +62,32 @@ export function AuthProvider({ children }) {
           return
         }
         if (session) {
+          const sessionVersion = bumpSessionVersion()
           setAuthState({
             status: AUTH_STATUS.AUTHENTICATED,
             user: session.user,
             expiresAt: session.expiresAt,
+            sessionVersion,
           })
         } else {
+          const sessionVersion = bumpSessionVersion()
           setAuthState({
             status: AUTH_STATUS.UNAUTHENTICATED,
             user: null,
             expiresAt: null,
+            sessionVersion,
           })
         }
       } catch (error) {
         if (!active || requestId !== authRequestIdRef.current) {
           return
         }
+        const sessionVersion = bumpSessionVersion()
         setAuthState({
           status: AUTH_STATUS.UNAUTHENTICATED,
           user: null,
           expiresAt: null,
+          sessionVersion,
         })
         setSessionNotice({
           type: 'error',
@@ -82,7 +104,7 @@ export function AuthProvider({ children }) {
     return () => {
       active = false
     }
-  }, [])
+  }, [bumpSessionVersion])
 
   useEffect(() => {
     if (
@@ -92,16 +114,25 @@ export function AuthProvider({ children }) {
       return undefined
     }
 
+    const sessionVersion = authState.sessionVersion
     const remainingMs = authState.expiresAt - Date.now()
     const timeoutId = setTimeout(
       () => {
+        if (sessionVersion !== sessionVersionRef.current) {
+          return
+        }
         expireSession('Your session has expired. Please sign in again.')
       },
       Math.max(0, remainingMs),
     )
 
     return () => clearTimeout(timeoutId)
-  }, [authState.status, authState.expiresAt, expireSession])
+  }, [
+    authState.status,
+    authState.expiresAt,
+    authState.sessionVersion,
+    expireSession,
+  ])
 
   useEffect(() => {
     if (typeof window === 'undefined') {
@@ -117,38 +148,53 @@ export function AuthProvider({ children }) {
       window.removeEventListener(API_UNAUTHORIZED_EVENT, handleUnauthorized)
   }, [expireSession])
 
-  const login = useCallback(async (credentials) => {
-    const requestId = authRequestIdRef.current + 1
-    authRequestIdRef.current = requestId
-    const result = await loginRequest(credentials)
-    if (requestId !== authRequestIdRef.current) {
+  const login = useCallback(
+    async (credentials) => {
+      const requestId = authRequestIdRef.current + 1
+      authRequestIdRef.current = requestId
+      let result
+      try {
+        result = await loginRequest(credentials)
+      } catch (error) {
+        if (requestId !== authRequestIdRef.current) {
+          throw new AuthRequestSupersededError()
+        }
+        throw error
+      }
+      if (requestId !== authRequestIdRef.current) {
+        throw new AuthRequestSupersededError()
+      }
+      const session = createMockSession(result.user)
+      const sessionVersion = bumpSessionVersion()
+      setAuthState({
+        status: AUTH_STATUS.AUTHENTICATED,
+        user: session.user,
+        expiresAt: session.expiresAt,
+        sessionVersion,
+      })
+      setSessionNotice(null)
       return result
-    }
-    const session = createMockSession(result.user)
-    setAuthState({
-      status: AUTH_STATUS.AUTHENTICATED,
-      user: session.user,
-      expiresAt: session.expiresAt,
-    })
-    setSessionNotice(null)
-    return result
-  }, [])
+    },
+    [bumpSessionVersion],
+  )
 
   const register = useCallback((values) => registerRequest(values), [])
 
   const logout = useCallback(() => {
     authRequestIdRef.current += 1
+    const sessionVersion = bumpSessionVersion()
     clearMockSession()
     setAuthState({
       status: AUTH_STATUS.UNAUTHENTICATED,
       user: null,
       expiresAt: null,
+      sessionVersion,
     })
     setSessionNotice({
       type: 'info',
       message: 'You have been signed out.',
     })
-  }, [])
+  }, [bumpSessionVersion])
 
   const clearSessionNotice = useCallback(() => setSessionNotice(null), [])
 
