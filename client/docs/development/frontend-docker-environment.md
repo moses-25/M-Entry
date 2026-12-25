@@ -125,6 +125,26 @@ Running that image outside Compose still requires an `api` host reachable on the
 same Docker network because the Nginx configuration proxies `/api` to
 `http://api:8000`. Use the Compose command above for the complete local stack.
 
+### Verified production serving behavior
+
+The production image and live Nginx serving behavior were verified with
+`docker build --target production --build-arg VITE_API_BASE_URL=/api` and a
+running container. The observed behavior matches the configuration contract:
+
+| Request | Result |
+| --- | --- |
+| `/`, `/events/evt-rooftop-sessions`, `/app/tickets`, `/does-not-exist`, `/apiary` | `200 text/html` with `Cache-Control: no-cache, no-store, must-revalidate` (SPA fallback via `index.html`) |
+| `/index.html` | `200 text/html` with `Cache-Control: no-cache, no-store, must-revalidate` |
+| Hashed `/assets/*` files | `200` with `Cache-Control: public, max-age=31536000, immutable` |
+| Missing `/assets/*` file | `404` (never `index.html`) |
+| `/api/health` | Proxied to upstream `/health`, preserving the query string (for example `/api/ready?check=database` -> `/ready?check=database`) |
+| `/api` and `/api/` | Proxied to upstream `/` |
+| `/apiary` | Served as an SPA route, not proxied |
+
+`client/src/api/productionServing.test.js` guards these configuration boundaries
+without requiring Docker in CI. Live container checks remain the verification
+for Nginx behavior and Compose networking.
+
 Stop and remove the production frontend container:
 
 ```bash
@@ -158,9 +178,58 @@ absolute `VITE_API_BASE_URL` that calls the API cross-origin, configure the API'
 CORS allowlist for the frontend origin when that backend configuration is
 supported. `FRONTEND_URL` does not need to be changed for the same-origin proxy.
 
-## Deployment note
+## Deployment path
 
-Vercel remains a possible frontend hosting option. The Docker production server
-is another supported serving method; this setup does not remove the Vercel
-option or make the final deployment choice. The Docker production image assumes
-the backend is reachable as `api:8000` inside the Compose network.
+### Chosen path: Docker Compose container hosting
+
+The chosen frontend deployment path is the `frontend` Compose profile: a
+production Vite build baked into the unprivileged Nginx image, served on
+container port `8080` (published on `127.0.0.1:${FRONTEND_PORT:-8080}`). This
+path is verified end to end for static serving, SPA fallback, cache headers, and
+same-origin `/api` proxying to the Compose `api` service. It keeps browser
+requests same-origin, so no browser CORS changes are required for the current
+FastAPI application.
+
+The frontend container assumes the backend is reachable at `api:8000` on the
+same Compose network. In a hosted container environment, the Compose network,
+upstream name, TLS termination, and public API reachability must be configured
+by the hosting platform; the repository does not include production secrets or
+host-specific infrastructure configuration.
+
+### Alternative: Vercel source deployment
+
+Vercel remains a possible alternative for deploying the frontend directly from
+repository source. It is **not** the chosen path and is **not** verified by the
+Docker checks above:
+
+- Vercel builds from `client/` as a Vite project; it does not run the
+  `client/Dockerfile`, `client/nginx.conf`, or the `frontend` Compose service.
+- BrowserRouter deep links require Vercel's Vite SPA fallback or an explicit
+  rewrite to `/index.html` that does not swallow API routes.
+- There is no `api:8000` Compose upstream on Vercel. `VITE_API_BASE_URL` must be
+  set at build time to a reachable public FastAPI URL (or Vercel must provide a
+  same-origin rewrite/proxy for `/api` to that backend). Docker-internal hostnames
+  such as `http://api:8000` are invalid for browser requests.
+- For cross-origin API calls, FastAPI CORS support must be implemented and
+  configured for the deployed frontend origin. `server/.env.example` lists
+  `CORS_ORIGINS`, but `server/app/main.py` does not currently wire
+  `CORSMiddleware`, so cross-origin Vercel-to-API access is an unverified
+  backend dependency.
+- `DEV_API_PROXY_TARGET`, `DEV_HMR_CLIENT_PORT`, and `FRONTEND_PORT` are
+  Node-side development or Compose interpolation settings and have no effect on
+  Vercel source builds.
+
+### Runtime configuration boundary
+
+`VITE_API_BASE_URL` is a **build-time** public setting embedded in the browser
+bundle for both deployment paths. The production Nginx configuration does not
+inject runtime environment variables into `index.html`, so changing the API base
+URL requires a rebuild and redeploy. Never put secrets, private keys, or server
+credentials in `VITE_*` variables or Docker build arguments.
+
+The FastAPI backend remains authoritative for authorization, validation,
+payments, and ticket validity. At the time of this verification, the backend
+defines only `/`, `/health`, and `/ready`; the remaining frontend workflows use
+documented in-memory mocks and must not be treated as live integrations. See
+[FastAPI Integration Status](../../../docs/development/fastapi-integration-status.md)
+for the complete list of missing backend contracts.
