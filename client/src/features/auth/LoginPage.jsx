@@ -6,7 +6,7 @@ import {
   normalizeEmail,
   validateLogin,
 } from './authValidation.js'
-import { AuthServiceError, DEMO_LOGIN } from './mockAuth.js'
+import { AuthServiceError, DEMO_ACCOUNTS } from './mockAuth.js'
 import { AuthLayout } from './components/AuthLayout.jsx'
 import { useAuth } from './useAuth.js'
 
@@ -47,6 +47,13 @@ export function LoginPage() {
         return nextErrors
       })
     }
+  }
+
+  function fillDemoAccount(account) {
+    setValues({ email: account.email, password: account.password })
+    setErrors({})
+    setStatus(null)
+    clearSessionNotice()
   }
 
   function handleBlur(event) {
@@ -145,10 +152,28 @@ export function LoginPage() {
         >
           <p className="font-semibold">Mock authentication is active</p>
           <p className="mt-1">
-            Use {DEMO_LOGIN.email} and {DEMO_LOGIN.password} to test sign-in.
-            The mock session is held in memory only and is cleared on reload;
-            no credentials are stored in the browser.
+            Choose a demo account below to fill the form. The mock session is
+            held in memory only, clears on reload, and nothing is stored in the
+            browser.
           </p>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {DEMO_ACCOUNTS.map((account) => (
+              <button
+                key={account.key}
+                type="button"
+                onClick={() => fillDemoAccount(account)}
+                disabled={isSubmitting}
+                className="rounded-(--radius-md) border border-(--color-brand-cobalt) bg-(--color-surface-raised)/60 px-3 py-2 text-left transition-colors duration-(--duration-fast) hover:bg-(--color-surface-raised) disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <span className="block text-xs font-semibold uppercase tracking-wide text-(--color-brand-lime)">
+                  {account.label}
+                </span>
+                <span className="block break-all text-sm text-(--color-text-primary)">
+                  {account.email}
+                </span>
+              </button>
+            ))}
+          </div>
         </div>
 
         {sessionNotice && (

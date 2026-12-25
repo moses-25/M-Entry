@@ -1,4 +1,5 @@
 import { Badge, Button, Card, Container } from '../../components/index.js'
+import { OrganizationSwitcher } from '../organizations/components/OrganizationSwitcher.jsx'
 import { useAuth } from './useAuth.js'
 
 export function SessionPage() {
@@ -87,6 +88,13 @@ export function SessionPage() {
                 ))}
               </div>
             </div>
+
+            <section className="mb-8 border-t border-(--color-border-subtle) pt-6">
+              <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-(--color-text-muted)">
+                Organization context
+              </h2>
+              <OrganizationSwitcher showHint />
+            </section>
 
             <div className="flex flex-col gap-4 border-t border-(--color-border-subtle) pt-6 sm:flex-row sm:items-center sm:justify-between">
               <p className="max-w-xl text-sm text-(--color-text-muted)">
