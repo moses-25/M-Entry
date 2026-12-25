@@ -96,14 +96,19 @@ function EventDetailContent({
               {organizationName}
             </p>
           </div>
-          {editable && (
+          <div className="flex flex-wrap gap-2 self-start">
             <ButtonLink
-              to={`/app/events/${event.eventId}/edit`}
-              className="self-start"
+              to={`/app/events/${event.eventId}/ticket-tiers`}
+              variant="secondary"
             >
-              Edit event
+              Ticket categories
             </ButtonLink>
-          )}
+            {editable && (
+              <ButtonLink to={`/app/events/${event.eventId}/edit`}>
+                Edit event
+              </ButtonLink>
+            )}
+          </div>
         </div>
 
         <section aria-labelledby="event-description-heading" className="mb-6">

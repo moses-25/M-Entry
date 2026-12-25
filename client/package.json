@@ -11,7 +11,7 @@
     "build": "vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "node --test src/api/client.test.js src/features/auth/authValidation.test.js src/features/auth/mockAuth.test.js src/features/auth/mockSession.test.js src/features/organizations/mockOrganizations.test.js src/features/app-shell/workspaceContext.test.js src/features/events/eventValidation.test.js src/features/events/eventPresentation.test.js src/features/events/mockEvents.test.js"
+    "test": "node --test src/api/client.test.js src/features/auth/authValidation.test.js src/features/auth/mockAuth.test.js src/features/auth/mockSession.test.js src/features/organizations/mockOrganizations.test.js src/features/app-shell/workspaceContext.test.js src/features/events/eventValidation.test.js src/features/events/eventPresentation.test.js src/features/events/mockEvents.test.js src/features/events/ticketTierValidation.test.js src/features/events/ticketTierPresentation.test.js src/features/events/mockTicketTiers.test.js"
   },
   "dependencies": {
     "react": "^19.3.1",
