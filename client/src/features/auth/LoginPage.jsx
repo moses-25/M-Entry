@@ -6,6 +6,7 @@ import {
   normalizeEmail,
   validateLogin,
 } from './authValidation.js'
+import { AuthRequestSupersededError } from './authContext.js'
 import { AuthServiceError, DEMO_ACCOUNTS } from './mockAuth.js'
 import { AuthLayout } from './components/AuthLayout.jsx'
 import { useAuth } from './useAuth.js'
@@ -107,6 +108,9 @@ export function LoginPage() {
           : '/app'
       navigate(destination, { replace: true })
     } catch (error) {
+      if (error instanceof AuthRequestSupersededError) {
+        return
+      }
       if (error instanceof AuthServiceError && error.field) {
         setErrors((current) => ({
           ...current,
