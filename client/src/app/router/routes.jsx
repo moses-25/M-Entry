@@ -3,6 +3,10 @@ import { DashboardPage } from '../../features/app-shell/DashboardPage.jsx'
 import { LoginPage } from '../../features/auth/LoginPage.jsx'
 import { ProtectedRoute } from '../../features/auth/ProtectedRoute.jsx'
 import { RegisterPage } from '../../features/auth/RegisterPage.jsx'
+import { EventDetailPage } from '../../features/events/EventDetailPage.jsx'
+import { EventFormPage } from '../../features/events/EventFormPage.jsx'
+import { EventListPage } from '../../features/events/EventListPage.jsx'
+import { OrganizerRoute } from '../../features/events/OrganizerRoute.jsx'
 import { LandingPage } from '../../features/landing/LandingPage.jsx'
 import { NotFoundPage } from '../../features/not-found/NotFoundPage.jsx'
 
@@ -40,6 +44,38 @@ export const routes = [
       {
         index: true,
         element: <DashboardPage />,
+      },
+      {
+        path: 'events',
+        element: (
+          <OrganizerRoute>
+            <EventListPage />
+          </OrganizerRoute>
+        ),
+      },
+      {
+        path: 'events/new',
+        element: (
+          <OrganizerRoute>
+            <EventFormPage />
+          </OrganizerRoute>
+        ),
+      },
+      {
+        path: 'events/:eventId',
+        element: (
+          <OrganizerRoute>
+            <EventDetailPage />
+          </OrganizerRoute>
+        ),
+      },
+      {
+        path: 'events/:eventId/edit',
+        element: (
+          <OrganizerRoute>
+            <EventFormPage />
+          </OrganizerRoute>
+        ),
       },
     ],
   },
