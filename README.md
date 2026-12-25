@@ -46,6 +46,8 @@ For the implemented User, Role, UserRole, Organization, and OrganizationMembersh
 
 For frontend API base URL and development proxy configuration, see the [Frontend Environment Configuration](client/docs/development/frontend-environment-configuration.md) guide.
 
+For the verified FastAPI capabilities, live health/readiness integration, and capabilities still on mock data, see the [FastAPI Integration Status](docs/development/fastapi-integration-status.md) record.
+
 For the local Docker-based backend environment, see the [Docker Development Environment](docs/development/docker-development.md) guide.
 
 For Dockerized frontend development and production serving, see the [Frontend Docker Environment](client/docs/development/frontend-docker-environment.md) guide.
