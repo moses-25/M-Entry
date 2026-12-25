@@ -1,8 +1,9 @@
 # Pending Authentication Backend Implementation
 
 **Status:** Backend authentication is not implemented on `main`.\
-**Frontend status:** `#215` currently uses a clearly labeled in-memory mock
-service (`client/src/features/auth/mockAuth.js`).
+**Frontend status:** `#215` and `#216` currently use a clearly labeled
+in-memory mock auth/session implementation
+(`client/src/features/auth/mockAuth.js` and `mockSession.js`).
 
 This folder holds the documentation for backend work required before the
 frontend mock can be replaced by real authentication. It does not mean the
@@ -123,6 +124,30 @@ Error behavior:
 - Seeded demo account: `amina@example.com` / `DemoPass123!`.
 - New registrations exist only in memory until page reload.
 - Mock login/registration returns user data but no token and creates no real
-  session.
+  backend session.
 - Mock credentials are demo-only source data, never real credentials.
 - No credentials are logged or persisted in browser storage.
+
+### Frontend `#216` mock session and protected routing
+
+- `AppProviders` wraps the app in `AuthProvider`, which restores an in-memory
+  mock session on startup before reporting `AUTHENTICATED` or
+  `UNAUTHENTICATED`.
+- `mockSession.js` keeps a 30-minute mock session in memory only. It does not
+  use localStorage, sessionStorage, cookies, or browser logging; reloading the
+  page clears it.
+- `/app` is wrapped by `ProtectedRoute`. While session initialization is
+  pending, the route shows a loading state instead of redirecting. Once
+  initialized, unauthenticated users are redirected to `/login`, preserving the
+  internal destination.
+- Successful login creates the mock session and navigates to the preserved
+  destination or `/app`. Registration creates an in-memory account only and
+  does not authenticate the user.
+- Logout clears mock session state. A mock expiry timer also clears the
+  session, and the API client dispatches `API_UNAUTHORIZED_EVENT` on HTTP 401 so
+  an authenticated provider can clear its session.
+- Refresh and cookie behavior are intentionally not implemented because there
+  is no approved backend refresh or cookie contract. The mock cannot satisfy
+  real refresh/cookie parity until that contract is defined.
+- Protected routes control frontend navigation only and are not a substitute
+  for backend authentication or authorization.

@@ -11,7 +11,7 @@
     "build": "vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "node --test src/features/auth/authValidation.test.js src/features/auth/mockAuth.test.js"
+    "test": "node --test src/features/auth/authValidation.test.js src/features/auth/mockAuth.test.js src/features/auth/mockSession.test.js"
   },
   "dependencies": {
     "react": "^19.3.1",

@@ -1,17 +1,14 @@
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { Button, FormField, Input } from '../../components/index.js'
 import {
   LOGIN_FIELD_ORDER,
   normalizeEmail,
   validateLogin,
 } from './authValidation.js'
-import {
-  AuthServiceError,
-  DEMO_LOGIN,
-  login,
-} from './mockAuth.js'
+import { AuthServiceError, DEMO_LOGIN } from './mockAuth.js'
 import { AuthLayout } from './components/AuthLayout.jsx'
+import { useAuth } from './useAuth.js'
 
 const FIELD_IDS = {
   email: 'login-email',
@@ -19,6 +16,9 @@ const FIELD_IDS = {
 }
 
 export function LoginPage() {
+  const navigate = useNavigate()
+  const location = useLocation()
+  const { login, sessionNotice, clearSessionNotice } = useAuth()
   const [values, setValues] = useState({ email: '', password: '' })
   const [errors, setErrors] = useState({})
   const [status, setStatus] = useState(null)
@@ -33,6 +33,7 @@ export function LoginPage() {
     const nextValues = { ...values, [name]: value }
     setValues(nextValues)
     setStatus(null)
+    clearSessionNotice()
 
     if (errors[name]) {
       const fieldError = validateField(name, nextValues)
@@ -81,18 +82,23 @@ export function LoginPage() {
     }
 
     setStatus(null)
+    clearSessionNotice()
     setIsSubmitting(true)
 
     try {
-      const result = await login({
+      await login({
         email: normalizeEmail(values.email),
         password: values.password,
       })
-      setStatus({
-        type: 'success',
-        message: `Mock sign-in successful for ${result.user.firstName} ${result.user.lastName}. No real session was created.`,
-      })
-      setValues((current) => ({ ...current, password: '' }))
+      const from = location.state?.from
+      const fromPath = from?.pathname
+      const destination =
+        typeof fromPath === 'string' &&
+        fromPath.startsWith('/') &&
+        !fromPath.startsWith('//')
+          ? `${fromPath}${from.search ?? ''}${from.hash ?? ''}`
+          : '/app'
+      navigate(destination, { replace: true })
     } catch (error) {
       if (error instanceof AuthServiceError && error.field) {
         setErrors((current) => ({
@@ -140,9 +146,24 @@ export function LoginPage() {
           <p className="font-semibold">Mock authentication is active</p>
           <p className="mt-1">
             Use {DEMO_LOGIN.email} and {DEMO_LOGIN.password} to test sign-in.
-            No credentials are stored in the browser.
+            The mock session is held in memory only and is cleared on reload;
+            no credentials are stored in the browser.
           </p>
         </div>
+
+        {sessionNotice && (
+          <p
+            role={sessionNotice.type === 'error' ? 'alert' : 'status'}
+            className={[
+              'rounded-(--radius-md) border px-4 py-3 text-sm',
+              sessionNotice.type === 'error'
+                ? 'border-(--color-danger) bg-(--color-danger-badge-bg) text-(--color-danger-badge-text)'
+                : 'border-(--color-brand-cobalt) bg-(--color-cobalt-badge-bg) text-(--color-cobalt-badge-text)',
+            ].join(' ')}
+          >
+            {sessionNotice.message}
+          </p>
+        )}
 
         {status && (
           <p

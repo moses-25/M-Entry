@@ -3,6 +3,8 @@ import { API_ERROR_KINDS, ApiError } from './errors.js'
 
 const ALLOWED_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'])
 
+export const API_UNAUTHORIZED_EVENT = 'm-entry:api-unauthorized'
+
 function getPageOrigin() {
   if (typeof globalThis !== 'undefined' && globalThis.location?.origin) {
     return globalThis.location.origin
@@ -273,6 +275,9 @@ export async function request(path, options = {}) {
     const { data, parseError } = await readResponseBody(response)
 
     if (!response.ok) {
+      if (response.status === 401 && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent(API_UNAUTHORIZED_EVENT))
+      }
       throw new ApiError(getHttpErrorMessage(data, response.status, response.statusText), {
         kind: API_ERROR_KINDS.HTTP,
         status: response.status,
