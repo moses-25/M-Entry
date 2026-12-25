@@ -145,38 +145,68 @@ export function resolveWorkspaceContext(user, activeOrganization) {
   return workspaceContext()
 }
 
-const NAVIGATION_BY_KIND = Object.freeze({
-  [WORKSPACE_KINDS.LOADING]: Object.freeze([
-    Object.freeze({ label: 'Overview', to: '/app', end: true }),
-  ]),
-  [WORKSPACE_KINDS.OWNER]: Object.freeze([
-    Object.freeze({ label: 'Overview', to: '/app', end: true }),
-    Object.freeze({ label: 'Events', to: '/app/events', end: false }),
-    Object.freeze({ label: 'Orders & attendees', to: '/app/orders', end: false }),
-  ]),
-  [WORKSPACE_KINDS.MANAGER]: Object.freeze([
-    Object.freeze({ label: 'Overview', to: '/app', end: true }),
-    Object.freeze({ label: 'Events', to: '/app/events', end: false }),
-    Object.freeze({ label: 'Orders & attendees', to: '/app/orders', end: false }),
-  ]),
-  [WORKSPACE_KINDS.USHER]: Object.freeze([
-    Object.freeze({ label: 'Overview', to: '/app', end: true }),
-    Object.freeze({
-      label: 'Assigned check-in',
-      to: '/app/check-in',
-      end: false,
-    }),
-  ]),
-  [WORKSPACE_KINDS.ATTENDEE]: Object.freeze([
-    Object.freeze({ label: 'Overview', to: '/app', end: true }),
-    Object.freeze({ label: 'My tickets', to: '/app/tickets', end: false }),
-  ]),
-  [WORKSPACE_KINDS.ORGANIZER_WITHOUT_ORGANIZATION]: Object.freeze([
-    Object.freeze({ label: 'Overview', to: '/app', end: true }),
-  ]),
-  [WORKSPACE_KINDS.RESTRICTED]: Object.freeze([]),
+export function hasWorkspaceCapability(workspace, capability) {
+  return workspace?.capabilities?.[capability] === true
+}
+
+const OVERVIEW_NAVIGATION_ITEM = Object.freeze({
+  label: 'Overview',
+  to: '/app',
+  end: true,
 })
 
+const CAPABILITY_NAVIGATION_ITEMS = Object.freeze([
+  Object.freeze({
+    label: 'Events',
+    to: '/app/events',
+    end: false,
+    capability: 'eventOperations',
+  }),
+  Object.freeze({
+    label: 'Orders & attendees',
+    to: '/app/orders',
+    end: false,
+    capability: 'eventOperations',
+  }),
+  Object.freeze({
+    label: 'Assigned check-in',
+    to: '/app/check-in',
+    end: false,
+    capability: 'assignedCheckIn',
+  }),
+  Object.freeze({
+    label: 'My tickets',
+    to: '/app/tickets',
+    end: false,
+    capability: 'personalTickets',
+  }),
+])
+
+const NAVIGABLE_WORKSPACE_KINDS = new Set([
+  WORKSPACE_KINDS.LOADING,
+  WORKSPACE_KINDS.OWNER,
+  WORKSPACE_KINDS.MANAGER,
+  WORKSPACE_KINDS.USHER,
+  WORKSPACE_KINDS.ATTENDEE,
+  WORKSPACE_KINDS.ORGANIZER_WITHOUT_ORGANIZATION,
+])
+
 export function getWorkspaceNavigation(workspace) {
-  return NAVIGATION_BY_KIND[workspace?.kind] ?? NAVIGATION_BY_KIND.restricted
+  if (!workspace || !NAVIGABLE_WORKSPACE_KINDS.has(workspace.kind)) {
+    return []
+  }
+
+  const items = [OVERVIEW_NAVIGATION_ITEM]
+  for (const item of CAPABILITY_NAVIGATION_ITEMS) {
+    if (hasWorkspaceCapability(workspace, item.capability)) {
+      items.push(
+        Object.freeze({
+          label: item.label,
+          to: item.to,
+          end: item.end,
+        }),
+      )
+    }
+  }
+  return items
 }

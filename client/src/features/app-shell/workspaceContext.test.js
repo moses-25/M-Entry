@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   WORKSPACE_KINDS,
   getWorkspaceNavigation,
+  hasWorkspaceCapability,
   resolveWorkspaceContext,
 } from './workspaceContext.js'
 
@@ -123,4 +124,78 @@ test('unknown roles receive a restricted empty workspace', () => {
     personalTickets: false,
   })
   assert.deepEqual(getWorkspaceNavigation(workspace), [])
+})
+
+test('capability checks require an explicit true value and fail closed when data is missing', () => {
+  assert.equal(
+    hasWorkspaceCapability(
+      { capabilities: { personalTickets: true } },
+      'personalTickets',
+    ),
+    true,
+  )
+  assert.equal(
+    hasWorkspaceCapability(
+      { capabilities: { personalTickets: false } },
+      'personalTickets',
+    ),
+    false,
+  )
+  assert.equal(
+    hasWorkspaceCapability(
+      { capabilities: { personalTickets: 'true' } },
+      'personalTickets',
+    ),
+    false,
+  )
+  assert.equal(
+    hasWorkspaceCapability({ capabilities: {} }, 'personalTickets'),
+    false,
+  )
+  assert.equal(hasWorkspaceCapability({}, 'personalTickets'), false)
+  assert.equal(hasWorkspaceCapability(null, 'personalTickets'), false)
+})
+
+test('navigation visibility follows capability decisions and hides unavailable items', () => {
+  assert.deepEqual(
+    getWorkspaceNavigation({
+      kind: WORKSPACE_KINDS.ATTENDEE,
+      capabilities: { personalTickets: false },
+    }),
+    [{ label: 'Overview', to: '/app', end: true }],
+  )
+  assert.deepEqual(
+    getWorkspaceNavigation({
+      kind: WORKSPACE_KINDS.USHER,
+      capabilities: { assignedCheckIn: false },
+    }),
+    [{ label: 'Overview', to: '/app', end: true }],
+  )
+  assert.deepEqual(
+    getWorkspaceNavigation({
+      kind: WORKSPACE_KINDS.OWNER,
+      capabilities: { eventOperations: false },
+    }),
+    [{ label: 'Overview', to: '/app', end: true }],
+  )
+  assert.deepEqual(
+    getWorkspaceNavigation({
+      kind: WORKSPACE_KINDS.ATTENDEE,
+      capabilities: { personalTickets: true },
+    }),
+    [
+      { label: 'Overview', to: '/app', end: true },
+      { label: 'My tickets', to: '/app/tickets', end: false },
+    ],
+  )
+  assert.deepEqual(
+    getWorkspaceNavigation({
+      kind: WORKSPACE_KINDS.RESTRICTED,
+      capabilities: { personalTickets: true, assignedCheckIn: true },
+    }),
+    [],
+  )
+  assert.deepEqual(getWorkspaceNavigation({ kind: WORKSPACE_KINDS.ATTENDEE }), [
+    { label: 'Overview', to: '/app', end: true },
+  ])
 })

@@ -1,4 +1,5 @@
 import { AppShell } from '../../features/app-shell/AppShell.jsx'
+import { CapabilityRoute } from '../../features/app-shell/CapabilityRoute.jsx'
 import { DashboardPage } from '../../features/app-shell/DashboardPage.jsx'
 import { LoginPage } from '../../features/auth/LoginPage.jsx'
 import { ProtectedRoute } from '../../features/auth/ProtectedRoute.jsx'
@@ -68,19 +69,35 @@ export const routes = [
       },
       {
         path: 'tickets',
-        element: <TicketWalletPage />,
+        element: (
+          <CapabilityRoute capability="personalTickets">
+            <TicketWalletPage />
+          </CapabilityRoute>
+        ),
       },
       {
         path: 'tickets/:ticketId',
-        element: <TicketDetailPage />,
+        element: (
+          <CapabilityRoute capability="personalTickets">
+            <TicketDetailPage />
+          </CapabilityRoute>
+        ),
       },
       {
         path: 'check-in',
-        element: <CheckInEventsPage />,
+        element: (
+          <CapabilityRoute capability="assignedCheckIn">
+            <CheckInEventsPage />
+          </CapabilityRoute>
+        ),
       },
       {
         path: 'check-in/:eventId',
-        element: <CheckInEventPage />,
+        element: (
+          <CapabilityRoute capability="assignedCheckIn">
+            <CheckInEventPage />
+          </CapabilityRoute>
+        ),
       },
       {
         path: 'events',
