@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import {
   Badge,
@@ -276,16 +276,35 @@ function PaymentPanel({ event, checkout }) {
   )
 }
 
+function createCheckoutIdempotencyKey() {
+  return globalThis.crypto.randomUUID()
+}
+
+function getCheckoutPayloadSignature(eventId, items) {
+  const normalizedItems = items
+    .filter((item) => item.quantity > 0)
+    .map((item) => ({ tierId: item.tierId, quantity: item.quantity }))
+    .sort((first, second) => first.tierId.localeCompare(second.tierId))
+
+  return JSON.stringify({ eventId, items: normalizedItems })
+}
+
 function CheckoutForm({ event, eventId, tiers }) {
   const [quantities, setQuantities] = useState({})
   const [fieldErrors, setFieldErrors] = useState({})
   const [submitError, setSubmitError] = useState(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [checkout, setCheckout] = useState(null)
+  const isSubmittingRef = useRef(false)
+  const idempotencyAttemptRef = useRef(null)
   const summary = getCheckoutSelectionSummary(tiers, quantities)
 
   async function handleSubmit(submitEvent) {
     submitEvent.preventDefault()
+    if (isSubmittingRef.current) {
+      return
+    }
+
     setSubmitError(null)
 
     const items = tiers.map((tier) => ({
@@ -298,17 +317,39 @@ function CheckoutForm({ event, eventId, tiers }) {
       return
     }
 
+    const payloadSignature = getCheckoutPayloadSignature(eventId, items)
+    if (
+      !idempotencyAttemptRef.current ||
+      idempotencyAttemptRef.current.signature !== payloadSignature
+    ) {
+      idempotencyAttemptRef.current = {
+        signature: payloadSignature,
+        idempotencyKey: createCheckoutIdempotencyKey(),
+      }
+    }
+    const { idempotencyKey } = idempotencyAttemptRef.current
+
+    isSubmittingRef.current = true
     setIsSubmitting(true)
     try {
-      const nextCheckout = await createCheckoutOrder({ eventId, items })
+      const nextCheckout = await createCheckoutOrder({
+        eventId,
+        items,
+        idempotencyKey,
+      })
+      idempotencyAttemptRef.current = null
       setCheckout(nextCheckout)
     } catch (error) {
+      if (error?.code === 'idempotency_conflict') {
+        idempotencyAttemptRef.current = null
+      }
       setFieldErrors(error?.fieldErrors ?? {})
       setSubmitError(
         error?.message ??
           'Unable to create the order and start payment. Please try again.',
       )
     } finally {
+      isSubmittingRef.current = false
       setIsSubmitting(false)
     }
   }
@@ -390,6 +431,9 @@ function CheckoutForm({ event, eventId, tiers }) {
                             disabled={soldOut || isSubmitting}
                             onChange={(changeEvent) => {
                               const value = changeEvent.target.value
+                              if (value !== (quantities[tier.tierId] ?? '')) {
+                                idempotencyAttemptRef.current = null
+                              }
                               setQuantities((current) => ({
                                 ...current,
                                 [tier.tierId]: value,
