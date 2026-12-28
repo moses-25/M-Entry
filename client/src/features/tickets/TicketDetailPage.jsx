@@ -1,6 +1,7 @@
 import { QRCodeSVG } from 'qrcode.react'
 import { Link, useParams } from 'react-router'
 import {
+  Alert,
   Badge,
   Button,
   ButtonLink,
@@ -47,12 +48,17 @@ function TicketCredential({ ticket }) {
             title={`Demo QR credential for ticket ${ticket.ticketId}`}
           />
         </div>
-        <figcaption className="mt-4 rounded-(--radius-md) border border-(--color-danger) bg-(--color-danger-badge-bg) px-4 py-3 text-sm text-(--color-danger-badge-text)">
-          <p className="font-semibold">Demo QR credential — not valid for entry</p>
-          <p className="mt-1">
-            This image renders mock server-issued ticket data. It is not a real
-            M-Entry credential and must not be treated as proof of admission.
-          </p>
+        <figcaption className="mt-4">
+          <Alert
+            role="note"
+            variant="danger"
+            title="Demo QR credential — not valid for entry"
+          >
+            <p className="mt-1">
+              This image renders mock server-issued ticket data. It is not a real
+              M-Entry credential and must not be treated as proof of admission.
+            </p>
+          </Alert>
         </figcaption>
       </figure>
     </Card>
