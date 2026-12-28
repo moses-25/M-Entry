@@ -1,5 +1,6 @@
 import { Link, useLocation, useParams } from 'react-router'
 import {
+  Alert,
   Badge,
   Button,
   ButtonLink,
@@ -74,12 +75,9 @@ function EventDetailContent({
   return (
     <>
       {typeof location.state?.notice === 'string' && (
-        <p
-          role="status"
-          className="mb-6 rounded-(--radius-md) border border-(--color-success) bg-(--color-success)/15 px-4 py-3 text-sm text-(--color-success)"
-        >
+        <Alert role="status" variant="success" className="mb-6">
           {location.state.notice}
-        </p>
+        </Alert>
       )}
 
       <Card>
@@ -89,7 +87,7 @@ function EventDetailContent({
               Event details
             </p>
             <div className="flex flex-wrap items-center gap-3">
-              <h2 className="text-3xl sm:text-4xl">{event.title}</h2>
+              <h2 className="text-display-sm">{event.title}</h2>
               <Badge variant={getEventStatusBadgeVariant(event.status)}>
                 {getEventStatusLabel(event.status)}
               </Badge>
