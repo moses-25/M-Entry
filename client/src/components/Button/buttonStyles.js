@@ -51,7 +51,7 @@ export function getButtonClassName({
     'inline-flex items-center justify-center gap-2',
     'transition-colors duration-(--duration-fast)',
     'cursor-pointer disabled:cursor-not-allowed',
-    'select-none',
+    'select-none no-underline hover:no-underline',
     variantClasses[variant] ?? variantClasses.primary,
     sizeClasses[size] ?? sizeClasses.md,
     className,
