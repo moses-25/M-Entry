@@ -9,11 +9,11 @@
  * Colour / contrast notes (WCAG 2.2 AA)
  *   Default border  #6B7280 (--color-border-control) on #181A20 raised bg
  *     → non-text boundary indicator; cobalt hover/focus shift signals intent
- *   Focus border    #1E6FE8 (--color-cobalt-border) on #181A20 → 2.49:1
- *     → border is a secondary cue; the primary keyboard indicator is the
- *        global :focus-visible Acid Lime outline (2px, offset 2px) which
- *        gives #D4FF24 on the surrounding surface at >>3:1 ✓
- *   Error border    #EF4444 (--color-danger) on #181A20 → 4.94:1 ✓
+ *   Focus border    #1E6FE8 (--color-cobalt-border) on #181A20 → 3.72:1 ✓
+ *     → border meets the 3:1 non-text target; the primary keyboard indicator
+ *        is the global :focus-visible Acid Lime outline (2px, offset 2px)
+ *        which gives #D4FF24 on the surrounding surface at >>3:1 ✓
+ *   Error border    #EF4444 (--color-danger) on #181A20 → 4.62:1 ✓
  *   Disabled        50% opacity applied to entire control — readable
  *                   placeholder text retains relative contrast relationship
  *
@@ -27,14 +27,18 @@
  *   Border error  --color-danger          (#EF4444)
  *   Duration      --duration-fast         (150ms)
  *
+ *   --color-info is reserved for informational feedback and must not be used
+ *   as a form-control hover/focus accent; all controls consume these helpers.
+ *
  * Public API
  *   getFieldClassName({ error, className })
- *     Returns the class string for <input> and <textarea> elements.
+ *     Returns the base single-line class string for <input> elements.
+ *     Multi-line <textarea> controls use getTextareaClassName below.
  *
  *   getSelectClassName({ error, className })
  *     Returns the class string for <select> elements.
- *     Includes appearance-none so a consistent chevron can be provided
- *     by the consuming component (background-image or icon overlay).
+ *     Includes appearance-none; use the shared Select component to pair it
+ *     with the consistent chevron overlay and right padding.
  *     The global :focus-visible lime ring and native keyboard behaviour
  *     (arrow keys, type-ahead) are preserved — do not suppress outline.
  */
@@ -52,8 +56,15 @@ const baseField = [
   'disabled:opacity-50 disabled:cursor-not-allowed',
 ].join(' ')
 
+/** Shared border treatment for resting, hover, focus, and error states. */
+function getBorderClassName(error) {
+  return error
+    ? 'border-(--color-danger) hover:border-(--color-danger) focus:border-(--color-danger)'
+    : 'border-(--color-border-control) hover:border-(--color-cobalt-border) focus:border-(--color-cobalt-border)'
+}
+
 /**
- * Returns the full class string for an <input> or <textarea> element.
+ * Returns the full class string for an <input> element.
  *
  * @param {object}  options
  * @param {boolean} [options.error=false]     — applies danger border and
@@ -64,9 +75,7 @@ export function getFieldClassName({ error = false, className = '' } = {}) {
   return [
     baseField,
     'h-10 px-3',
-    error
-      ? 'border-(--color-danger) hover:border-(--color-danger) focus:border-(--color-danger)'
-      : 'border-(--color-border-control) hover:border-(--color-cobalt-border) focus:border-(--color-cobalt-border)',
+    getBorderClassName(error),
     className,
   ]
     .filter(Boolean)
@@ -85,9 +94,7 @@ export function getTextareaClassName({ error = false, className = '' } = {}) {
   return [
     baseField,
     'px-3 py-2',
-    error
-      ? 'border-(--color-danger) hover:border-(--color-danger) focus:border-(--color-danger)'
-      : 'border-(--color-border-control) hover:border-(--color-cobalt-border) focus:border-(--color-cobalt-border)',
+    getBorderClassName(error),
     className,
   ]
     .filter(Boolean)
@@ -117,9 +124,7 @@ export function getSelectClassName({ error = false, className = '' } = {}) {
     'h-10 px-3',
     'appearance-none',
     'cursor-pointer',
-    error
-      ? 'border-(--color-danger) hover:border-(--color-danger) focus:border-(--color-danger)'
-      : 'border-(--color-border-control) hover:border-(--color-cobalt-border) focus:border-(--color-cobalt-border)',
+    getBorderClassName(error),
     className,
   ]
     .filter(Boolean)
