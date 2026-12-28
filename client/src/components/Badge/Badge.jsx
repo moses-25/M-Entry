@@ -19,6 +19,10 @@
  *   warning #F59E0B on #332816  →  6.72:1 ✓
  *   danger text #FCA5A5 on bg #3B0A0A → 8.97:1 ✓
  *
+ * Contrast (WCAG 2.2 non-text UI, 3:1 minimum for badge borders)
+ *   cobalt border #1E6FE8 on #061238   → 3.90:1 ✓
+ *   danger border #EF4444 on #3B0A0A   → 4.52:1 ✓
+ *
  * Usage
  *   <Badge>Draft</Badge>
  *   <Badge variant="lime">Published</Badge>
@@ -39,9 +43,10 @@ const variantClasses = {
   ].join(' '),
 
   cobalt: [
+    // border: #1E6FE8 on #061238 → 3.90:1 ✓ (non-text 3:1 req)
     'bg-(--color-cobalt-badge-bg)',
     'text-(--color-cobalt-badge-text)',
-    'border border-(--color-brand-cobalt)',
+    'border border-(--color-cobalt-border)',
   ].join(' '),
 
   success: [
