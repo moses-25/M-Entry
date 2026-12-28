@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
-import { Button, FormField, Input } from '../../components/index.js'
+import { Alert, Button, FormField, Input } from '../../components/index.js'
 import {
   FIELD_LIMITS,
   REGISTER_FIELD_ORDER,
@@ -160,29 +160,20 @@ export function RegisterPage() {
       }
     >
       <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-5">
-        <div
-          role="note"
-          className="rounded-(--radius-md) border border-(--color-brand-cobalt) bg-(--color-cobalt-badge-bg) px-4 py-3 text-sm text-(--color-cobalt-badge-text)"
-        >
-          <p className="font-semibold">Mock authentication is active</p>
+        <Alert role="note" variant="info" title="Mock authentication is active">
           <p className="mt-1">
             Accounts created here exist in memory only and are lost on reload.
             No backend session is created.
           </p>
-        </div>
+        </Alert>
 
         {status && (
-          <p
+          <Alert
             role={status.type === 'error' ? 'alert' : 'status'}
-            className={[
-              'rounded-(--radius-md) border px-4 py-3 text-sm',
-              status.type === 'success'
-                ? 'border-(--color-success) bg-(--color-success)/15 text-(--color-success)'
-                : 'border-(--color-danger) bg-(--color-danger-badge-bg) text-(--color-danger-badge-text)',
-            ].join(' ')}
+            variant={status.type === 'success' ? 'success' : 'danger'}
           >
             {status.message}
-          </p>
+          </Alert>
         )}
 
         <div className="grid gap-5 sm:grid-cols-2">
