@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, Card, FormField, Input } from '../../components/index.js'
+import { Alert, Button, Card, FormField, Input } from '../../components/index.js'
 import {
   MOCK_TICKET_CURRENCY,
   TicketTierServiceError,
@@ -59,12 +59,9 @@ function FormStatus({ status }) {
     return null
   }
   return (
-    <p
-      role="alert"
-      className="rounded-(--radius-md) border border-(--color-danger) bg-(--color-danger-badge-bg) px-4 py-3 text-sm text-(--color-danger-badge-text)"
-    >
+    <Alert role="alert" variant="danger">
       {status}
-    </p>
+    </Alert>
   )
 }
 

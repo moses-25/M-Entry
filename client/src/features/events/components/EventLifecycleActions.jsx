@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Button, Card } from '../../../components/index.js'
+import { Alert, Button, Card } from '../../../components/index.js'
 import {
   EVENT_ACTION,
   getAvailableEventActions,
@@ -148,16 +148,12 @@ export function EventLifecycleActions({
       </p>
 
       {feedback && (
-        <div
+        <Alert
           ref={feedbackRef}
           tabIndex={-1}
           role={feedback.type === 'error' ? 'alert' : 'status'}
-          className={[
-            'mb-4 flex flex-wrap items-center justify-between gap-3 rounded-(--radius-md) border px-4 py-3 text-sm',
-            feedback.type === 'error'
-              ? 'border-(--color-danger) bg-(--color-danger-badge-bg) text-(--color-danger-badge-text)'
-              : 'border-(--color-success) bg-(--color-success)/15 text-(--color-success)',
-          ].join(' ')}
+          variant={feedback.type === 'error' ? 'danger' : 'success'}
+          className="mb-4 flex flex-wrap items-center justify-between gap-3"
         >
           <p>{feedback.message}</p>
           <Button
@@ -168,7 +164,7 @@ export function EventLifecycleActions({
           >
             Dismiss
           </Button>
-        </div>
+        </Alert>
       )}
 
       {pendingDefinition ? (

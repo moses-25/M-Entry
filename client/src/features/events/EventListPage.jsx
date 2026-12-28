@@ -153,7 +153,7 @@ export function EventListPage() {
           <p className="mb-2 text-xs font-semibold uppercase tracking-[0.2em] text-(--color-brand-lime)">
             Organizer events
           </p>
-          <h1 className="mb-3 text-4xl sm:text-5xl">Events</h1>
+          <h1 className="mb-3 text-display-md">Events</h1>
           <p className="text-base text-(--color-text-muted) sm:text-lg">
             Create and manage events for{' '}
             {activeOrganization.organizationName}.

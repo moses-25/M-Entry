@@ -369,3 +369,28 @@ test('OrganizationSwitcher preserves loading, error, and retry behavior', async 
     screen.getByRole('option', { name: 'Nairobi Live Collective' }),
   )
 })
+
+test('OrganizationSwitcher select uses shared control grammar with cobalt borders and a chevron', async () => {
+  const request = createDeferred()
+  listMyOrganizations.mockReturnValueOnce(request.promise)
+  getMyOrganization.mockResolvedValue(ORG_NAIROBI)
+
+  renderWithAuth(
+    OWNER_USER,
+    createElement(WorkspaceProbe, { showSwitcher: true }),
+  )
+
+  await act(async () => {
+    request.resolve([ORG_NAIROBI])
+    await request.promise
+  })
+
+  const select = await screen.findByRole('combobox', {
+    name: 'Active organization',
+  })
+  assert.match(select.className, /appearance-none/)
+  assert.match(select.className, /hover:border-\(--color-cobalt-border\)/)
+  assert.match(select.className, /focus:border-\(--color-cobalt-border\)/)
+  assert.doesNotMatch(select.className, /--color-info/)
+  assert.ok(select.parentElement.querySelector('[aria-hidden="true"] svg'))
+})
