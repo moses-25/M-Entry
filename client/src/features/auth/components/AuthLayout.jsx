@@ -45,7 +45,7 @@ export function AuthLayout({
               <p className="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-(--color-brand-lime)">
                 {eyebrow}
               </p>
-              <h1 className="mb-4 font-display font-black uppercase leading-[0.95] tracking-tight text-(--color-white) text-(--text-display-lg)">
+              <h1 className="mb-4 font-display text-display-lg font-black uppercase leading-[0.95] tracking-tight text-(--color-white)">
                 {title}
                 {titleAccent && (
                   <>
