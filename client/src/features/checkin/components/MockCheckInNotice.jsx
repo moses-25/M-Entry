@@ -1,15 +1,18 @@
+import { Alert } from '../../../components/index.js'
+
 export function MockCheckInNotice() {
   return (
-    <div
+    <Alert
       role="note"
-      className="mb-6 rounded-(--radius-md) border border-(--color-brand-cobalt) bg-(--color-cobalt-badge-bg) px-4 py-3 text-sm text-(--color-cobalt-badge-text)"
+      variant="info"
+      title="Mock check-in data is active"
+      className="mb-6"
     >
-      <p className="font-semibold">Mock check-in data is active</p>
       <p className="mt-1">
         Usher assignments, scan results, and ticket state are in-memory demo
         data and clear on reload. Offline scanning is not enabled. Backend
         assignment and scan endpoints remain required before production use.
       </p>
-    </div>
+    </Alert>
   )
 }

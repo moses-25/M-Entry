@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { API_FORBIDDEN_EVENT } from '../../api/index.js'
-import { Badge, Button, SkipLink } from '../../components/index.js'
+import { Alert, Badge, Button, SkipLink } from '../../components/index.js'
 import { OrganizationSwitcher } from '../organizations/components/OrganizationSwitcher.jsx'
 import { WORKSPACE_KINDS } from './workspaceContext.js'
 import { useWorkspace } from './useWorkspace.js'
@@ -197,9 +197,10 @@ export function AppShell() {
           className="flex-1 px-4 py-6 focus:outline-none sm:px-6 lg:px-8 lg:py-8"
         >
           {forbiddenMessage && (
-            <div
+            <Alert
               role="alert"
-              className="mx-auto mb-6 flex max-w-6xl flex-wrap items-center justify-between gap-3 rounded-(--radius-md) border border-(--color-danger) bg-(--color-danger-badge-bg) px-4 py-3 text-sm text-(--color-danger-badge-text)"
+              variant="danger"
+              className="mx-auto mb-6 flex max-w-6xl flex-wrap items-center justify-between gap-3"
             >
               <p>{forbiddenMessage}</p>
               <Button
@@ -210,7 +211,7 @@ export function AppShell() {
               >
                 Dismiss
               </Button>
-            </div>
+            </Alert>
           )}
           <Outlet />
         </main>

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import {
+  Alert,
   Badge,
   Button,
   ButtonLink,
@@ -140,68 +141,54 @@ function PaymentPanel({ event, checkout }) {
 
           <div className="mt-6 border-t border-(--color-border-subtle) pt-5">
             {isPending && (
-              <div
-                role="status"
-                className="rounded-(--radius-md) border border-(--color-warning)/40 bg-(--color-warning)/10 px-4 py-3 text-sm text-(--color-warning)"
-              >
-                <p className="font-semibold">Awaiting confirmation</p>
+              <Alert role="status" variant="warning" title="Awaiting confirmation">
                 <p className="mt-1">
                   The order is pending until the payment provider confirms
                   payment. This page does not mark the order as paid.
                 </p>
-              </div>
+              </Alert>
             )}
 
             {canRetry && (
-              <div
+              <Alert
                 role="alert"
-                className="rounded-(--radius-md) border border-(--color-danger) bg-(--color-danger-badge-bg) px-4 py-3 text-sm text-(--color-danger-badge-text)"
+                variant="danger"
+                title={getPaymentStatusLabel(payment.status)}
               >
-                <p className="font-semibold">
-                  {getPaymentStatusLabel(payment.status)}
-                </p>
                 <p className="mt-1">
                   {payment.failureReason ??
                     'The payment provider did not confirm this payment attempt.'}
                 </p>
-              </div>
+              </Alert>
             )}
 
             {payment.status === PAYMENT_STATUS.SUCCEEDED && (
-              <div
-                role="status"
-                className="rounded-(--radius-md) border border-(--color-success) bg-(--color-success)/15 px-4 py-3 text-sm text-(--color-success)"
-              >
-                <p className="font-semibold">Payment confirmed</p>
+              <Alert role="status" variant="success" title="Payment confirmed">
                 <p className="mt-1">
                   The latest recorded status is confirmed. Ticket issuance and
                   delivery are not connected to this mock checkout.
                 </p>
-              </div>
+              </Alert>
             )}
 
             {payment.status === PAYMENT_STATUS.REVERSED && (
-              <div
-                role="alert"
-                className="rounded-(--radius-md) border border-(--color-brand-cobalt) bg-(--color-cobalt-badge-bg) px-4 py-3 text-sm text-(--color-cobalt-badge-text)"
-              >
-                <p className="font-semibold">Payment reversed</p>
+              <Alert role="alert" variant="info" title="Payment reversed">
                 <p className="mt-1">
                   This payment is recorded as reversed. Do not treat the order
                   as paid.
                 </p>
-              </div>
+              </Alert>
             )}
 
             {actionNotice && (
-              <p role="status" className="mt-4 text-sm text-(--color-success)">
+              <Alert role="status" variant="success" className="mt-4">
                 {actionNotice}
-              </p>
+              </Alert>
             )}
             {actionError && (
-              <p role="alert" className="mt-4 text-sm text-(--color-danger)">
+              <Alert role="alert" variant="danger" className="mt-4">
                 {actionError}
-              </p>
+              </Alert>
             )}
 
             <div className="mt-5 flex flex-wrap gap-2">
@@ -449,14 +436,14 @@ function CheckoutForm({ event, eventId, tiers }) {
             </p>
 
             {fieldErrors.items && (
-              <p role="alert" className="mt-4 text-sm text-(--color-danger)">
+              <Alert role="alert" variant="danger" className="mt-4">
                 {fieldErrors.items}
-              </p>
+              </Alert>
             )}
             {submitError && (
-              <p role="alert" className="mt-4 text-sm text-(--color-danger)">
+              <Alert role="alert" variant="danger" className="mt-4">
                 {submitError}
-              </p>
+              </Alert>
             )}
 
             <Button

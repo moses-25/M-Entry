@@ -13,9 +13,15 @@
  *   danger      — semantic red
  *
  * Contrast (WCAG AA normal text, 4.5:1 minimum)
+ *   lime    #D4FF24 on #1A2200  → 14.24:1 ✓
+ *   cobalt  #6B9EFF on #061238  →  6.91:1 ✓
+ *   success #22C55E on #142e23  →  6.38:1 ✓
+ *   warning #F59E0B on #332816  →  6.72:1 ✓
  *   danger text #FCA5A5 on bg #3B0A0A → 8.97:1 ✓
- *   success #22C55E on blended bg     → 5.88:1 ✓
- *   warning #F59E0B on blended bg     → 6.18:1 ✓
+ *
+ * Contrast (WCAG 2.2 non-text UI, 3:1 minimum for badge borders)
+ *   cobalt border #1E6FE8 on #061238   → 3.90:1 ✓
+ *   danger border #EF4444 on #3B0A0A   → 4.52:1 ✓
  *
  * Usage
  *   <Badge>Draft</Badge>
@@ -37,21 +43,24 @@ const variantClasses = {
   ].join(' '),
 
   cobalt: [
+    // border: #1E6FE8 on #061238 → 3.90:1 ✓ (non-text 3:1 req)
     'bg-(--color-cobalt-badge-bg)',
     'text-(--color-cobalt-badge-text)',
-    'border border-(--color-brand-cobalt)',
+    'border border-(--color-cobalt-border)',
   ].join(' '),
 
   success: [
-    'bg-(--color-success)/15',
+    // bg: #142e23, text: #22C55E → 6.38:1 ✓ WCAG AA
+    'bg-(--color-success-badge-bg)',
     'text-(--color-success)',
-    'border border-(--color-success)/30',
+    'border border-(--color-success-badge-border)',
   ].join(' '),
 
   warning: [
-    'bg-(--color-warning)/15',
+    // bg: #332816, text: #F59E0B → 6.72:1 ✓ WCAG AA
+    'bg-(--color-warning-badge-bg)',
     'text-(--color-warning)',
-    'border border-(--color-warning)/30',
+    'border border-(--color-warning-badge-border)',
   ].join(' '),
 
   danger: [

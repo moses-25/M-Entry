@@ -223,7 +223,7 @@ export function DashboardPage() {
         <p className="mb-2 text-xs font-semibold uppercase tracking-[0.2em] text-(--color-brand-lime)">
           {workspace.eyebrow}
         </p>
-        <h1 className="mb-3 text-4xl sm:text-5xl">{workspace.label}</h1>
+        <h1 className="mb-3 text-display-md">{workspace.label}</h1>
         <p className="text-base text-(--color-text-muted) sm:text-lg">
           {workspace.description}
         </p>
