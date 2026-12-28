@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import {
+  Alert,
   Button,
   ButtonLink,
   Card,
@@ -69,17 +70,12 @@ function FormStatus({ status }) {
   }
 
   return (
-    <p
+    <Alert
       role={status.type === 'error' ? 'alert' : 'status'}
-      className={[
-        'rounded-(--radius-md) border px-4 py-3 text-sm',
-        status.type === 'error'
-          ? 'border-(--color-danger) bg-(--color-danger-badge-bg) text-(--color-danger-badge-text)'
-          : 'border-(--color-success) bg-(--color-success)/15 text-(--color-success)',
-      ].join(' ')}
+      variant={status.type === 'error' ? 'danger' : 'success'}
     >
       {status.message}
-    </p>
+    </Alert>
   )
 }
 
