@@ -28,13 +28,15 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import path from 'node:path'
+import { compile } from '@tailwindcss/node'
 
 // ---------------------------------------------------------------------------
 // Read and parse the production CSS declarations
 // ---------------------------------------------------------------------------
 
 const cssPath = new URL('./index.css', import.meta.url)
-let cssContent = fs.readFileSync(cssPath, 'utf-8')
+const cssContent = fs.readFileSync(cssPath, 'utf-8')
 
 // Extract --text-display-sm, --text-display-md, --text-display-lg
 // Pattern: --text-display-(sm|md|lg): clamp(min rem, calc(intercept rem + vw coeff vw), max rem)
@@ -353,6 +355,81 @@ describe('unexpected display suffix rejection', () => {
       unexpected.length === 0,
       'Production CSS should contain only expected suffixes. Found unexpected: ' +
         JSON.stringify([...unexpected]),
+    )
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Regression: fluid display utilities must emit font-size, not color.
+//
+// Tailwind v4 resolves an untyped `text-(--var)` to `color`, whereas
+// `@theme --text-*` tokens generate `text-display-*` font-size utilities.
+// Compile the production CSS with @tailwindcss/node (resolved alongside
+// @tailwindcss/vite) and assert the generated declarations directly.
+// ---------------------------------------------------------------------------
+
+const DISPLAY_UTILITIES = ['text-display-sm', 'text-display-md', 'text-display-lg']
+const BROKEN_UTILITY = 'text-(--text-display-lg)'
+
+const tailwindCompiler = await compile(cssContent, {
+  base: process.cwd(),
+  onDependency: () => {},
+})
+const utilityCss = tailwindCompiler.build([
+  ...DISPLAY_UTILITIES,
+  BROKEN_UTILITY,
+])
+
+function getUtilityRuleBody(css, utility) {
+  // Tailwind escapes parenthesis characters in generated CSS selectors.
+  const selector = utility.replace(/([()])/g, '\\$1')
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const match = css.match(new RegExp(`\\.${escaped}\\s*\\{([^}]*)\\}`))
+  return match ? match[1].replace(/\s+/g, ' ').trim() : ''
+}
+
+describe('fluid display utility compilation', () => {
+  for (const utility of DISPLAY_UTILITIES) {
+    it(`${utility} compiles to font-size (not color)`, () => {
+      const body = getUtilityRuleBody(utilityCss, utility)
+      assert.equal(
+        body,
+        `font-size: var(--${utility});`,
+        `${utility} must emit font-size from its @theme token`,
+      )
+    })
+  }
+
+  it('documents the Tailwind v4 hazard of untyped text-(--var)', () => {
+    assert.equal(
+      getUtilityRuleBody(utilityCss, BROKEN_UTILITY),
+      'color: var(--text-display-lg);',
+    )
+  })
+
+  it('no JSX source uses untyped text-(--text-display-*)', () => {
+    const srcDir = new URL('./', import.meta.url).pathname
+    const offenders = []
+
+    function scan(dir) {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const fullPath = path.join(dir, entry.name)
+        if (entry.isDirectory()) {
+          scan(fullPath)
+        } else if (entry.name.endsWith('.jsx')) {
+          const contents = fs.readFileSync(fullPath, 'utf8')
+          if (/text-\(--text-display-/.test(contents)) {
+            offenders.push(path.relative(srcDir, fullPath))
+          }
+        }
+      }
+    }
+
+    scan(srcDir)
+    assert.deepEqual(
+      offenders,
+      [],
+      'Use text-display-sm/md/lg (font-size), not text-(--text-display-*) (color)',
     )
   })
 })
