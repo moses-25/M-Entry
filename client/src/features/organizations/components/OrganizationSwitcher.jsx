@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import { Badge, Button, Spinner } from '../../../components/index.js'
+import { Alert, Badge, Button, Select, Spinner } from '../../../components/index.js'
 import { ORGANIZATION_STATUS } from '../organizationContext.js'
 import { useOrganizations } from '../useOrganizations.js'
 
@@ -37,9 +37,10 @@ export function OrganizationSwitcher({ showHint = false }) {
 
   if (status === ORGANIZATION_STATUS.ERROR) {
     return (
-      <div
+      <Alert
         role="alert"
-        className="flex flex-col gap-3 rounded-(--radius-md) border border-(--color-danger) bg-(--color-danger-badge-bg) px-4 py-3 text-sm text-(--color-danger-badge-text) sm:flex-row sm:items-center sm:justify-between"
+        variant="danger"
+        className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
       >
         <p>{error}</p>
         <Button
@@ -50,7 +51,7 @@ export function OrganizationSwitcher({ showHint = false }) {
         >
           Try again
         </Button>
-      </div>
+      </Alert>
     )
   }
 
@@ -89,13 +90,13 @@ export function OrganizationSwitcher({ showHint = false }) {
       </div>
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <select
+        <Select
           id={inputId}
           value={activeOrganization?.organizationId ?? ''}
           onChange={(event) => selectOrganization(event.target.value)}
           disabled={isSwitching}
           aria-describedby={error ? errorId : showHint ? hintId : undefined}
-          className="h-10 w-full rounded-(--radius-md) border border-(--color-border-control) bg-(--color-surface-raised) px-3 text-(--color-text-primary) transition-colors duration-(--duration-fast) hover:border-(--color-info) focus:border-(--color-info) disabled:cursor-not-allowed disabled:opacity-50 sm:max-w-sm"
+          wrapperClassName="w-full sm:max-w-sm"
         >
           {organizations.map((organization) => (
             <option
@@ -105,7 +106,7 @@ export function OrganizationSwitcher({ showHint = false }) {
               {organization.organizationName}
             </option>
           ))}
-        </select>
+        </Select>
         {activeOrganization && (
           <Badge variant={roleVariant[activeOrganization.organizationRole]}>
             {activeOrganization.organizationRole}
@@ -136,16 +137,17 @@ export function OrganizationSwitcher({ showHint = false }) {
       )}
 
       {error && (
-        <div
+        <Alert
           id={errorId}
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-(--radius-md) border border-(--color-danger) bg-(--color-danger-badge-bg) px-3 py-2 text-sm text-(--color-danger-badge-text)"
+          variant="danger"
+          className="flex flex-wrap items-center justify-between gap-2"
         >
           <p>{error}</p>
           <Button type="button" variant="ghost" size="sm" onClick={clearError}>
             Dismiss
           </Button>
-        </div>
+        </Alert>
       )}
     </div>
   )

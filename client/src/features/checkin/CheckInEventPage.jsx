@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import {
+  Alert,
   Badge,
   Button,
   ButtonLink,
@@ -139,17 +140,18 @@ function CheckInScanner({ event, userId }) {
           </p>
 
           {!isOnline && (
-            <div
+            <Alert
               role="alert"
-              className="mt-4 rounded-(--radius-md) border border-(--color-warning)/40 bg-(--color-warning)/10 px-4 py-3 text-sm text-(--color-warning)"
+              variant="warning"
+              title="You are offline"
+              className="mt-4"
             >
-              <p className="font-semibold">You are offline</p>
               <p className="mt-1">
                 Offline scans remain unsupported and are not queued. Reconnect
                 before submitting a ticket so the service can confirm the
                 result.
               </p>
-            </div>
+            </Alert>
           )}
 
           <form onSubmit={handleSubmit} noValidate className="mt-5">
@@ -178,9 +180,9 @@ function CheckInScanner({ event, userId }) {
             </FormField>
 
             {scanError && (
-              <p role="alert" className="mt-4 text-sm text-(--color-danger)">
+              <Alert role="alert" variant="danger" className="mt-4">
                 {scanError}
-              </p>
+              </Alert>
             )}
 
             <Button

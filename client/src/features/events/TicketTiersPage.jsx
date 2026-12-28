@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import {
+  Alert,
   Badge,
   Button,
   ButtonLink,
@@ -175,9 +176,10 @@ function TicketTierManager({
       </Card>
 
       {notice && (
-        <div
+        <Alert
           role="status"
-          className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-(--radius-md) border border-(--color-success) bg-(--color-success)/15 px-4 py-3 text-sm text-(--color-success)"
+          variant="success"
+          className="mb-6 flex flex-wrap items-center justify-between gap-3"
         >
           <p>{notice}</p>
           <Button
@@ -188,7 +190,7 @@ function TicketTierManager({
           >
             Dismiss
           </Button>
-        </div>
+        </Alert>
       )}
 
       {editor && (

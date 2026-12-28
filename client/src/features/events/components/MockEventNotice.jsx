@@ -1,14 +1,17 @@
+import { Alert } from '../../../components/index.js'
+
 export function MockEventNotice() {
   return (
-    <div
+    <Alert
       role="note"
-      className="mb-6 rounded-(--radius-md) border border-(--color-brand-cobalt) bg-(--color-cobalt-badge-bg) px-4 py-3 text-sm text-(--color-cobalt-badge-text)"
+      variant="info"
+      title="Mock event data is active"
+      className="mb-6"
     >
-      <p className="font-semibold">Mock event data is active</p>
       <p className="mt-1">
         Event records and edits stay in memory only and clear on reload.
         Backend event endpoints are still required before production use.
       </p>
-    </div>
+    </Alert>
   )
 }

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { Button, FormField, Input } from '../../components/index.js'
+import { Alert, Button, FormField, Input } from '../../components/index.js'
 import {
   LOGIN_FIELD_ORDER,
   normalizeEmail,
@@ -150,11 +150,7 @@ export function LoginPage() {
       }
     >
       <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-5">
-        <div
-          role="note"
-          className="rounded-(--radius-md) border border-(--color-brand-cobalt) bg-(--color-cobalt-badge-bg) px-4 py-3 text-sm text-(--color-cobalt-badge-text)"
-        >
-          <p className="font-semibold">Mock authentication is active</p>
+        <Alert role="note" variant="info" title="Mock authentication is active">
           <p className="mt-1">
             Choose a demo account below to fill the form. The mock session is
             held in memory only, clears on reload, and nothing is stored in the
@@ -167,7 +163,7 @@ export function LoginPage() {
                 type="button"
                 onClick={() => fillDemoAccount(account)}
                 disabled={isSubmitting}
-                className="rounded-(--radius-md) border border-(--color-brand-cobalt) bg-(--color-surface-raised)/60 px-3 py-2 text-left transition-colors duration-(--duration-fast) hover:bg-(--color-surface-raised) disabled:cursor-not-allowed disabled:opacity-60"
+                className="rounded-(--radius-md) border border-(--color-cobalt-border) bg-(--color-surface-raised)/60 px-3 py-2 text-left transition-colors duration-(--duration-fast) hover:border-(--color-cobalt-border-hover) hover:bg-(--color-surface-raised) disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <span className="block text-xs font-semibold uppercase tracking-wide text-(--color-brand-lime)">
                   {account.label}
@@ -178,34 +174,24 @@ export function LoginPage() {
               </button>
             ))}
           </div>
-        </div>
+        </Alert>
 
         {sessionNotice && (
-          <p
+          <Alert
             role={sessionNotice.type === 'error' ? 'alert' : 'status'}
-            className={[
-              'rounded-(--radius-md) border px-4 py-3 text-sm',
-              sessionNotice.type === 'error'
-                ? 'border-(--color-danger) bg-(--color-danger-badge-bg) text-(--color-danger-badge-text)'
-                : 'border-(--color-brand-cobalt) bg-(--color-cobalt-badge-bg) text-(--color-cobalt-badge-text)',
-            ].join(' ')}
+            variant={sessionNotice.type === 'error' ? 'danger' : 'info'}
           >
             {sessionNotice.message}
-          </p>
+          </Alert>
         )}
 
         {status && (
-          <p
+          <Alert
             role={status.type === 'error' ? 'alert' : 'status'}
-            className={[
-              'rounded-(--radius-md) border px-4 py-3 text-sm',
-              status.type === 'success'
-                ? 'border-(--color-success) bg-(--color-success)/15 text-(--color-success)'
-                : 'border-(--color-danger) bg-(--color-danger-badge-bg) text-(--color-danger-badge-text)',
-            ].join(' ')}
+            variant={status.type === 'success' ? 'success' : 'danger'}
           >
             {status.message}
-          </p>
+          </Alert>
         )}
 
         <FormField
