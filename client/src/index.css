@@ -13,6 +13,13 @@
    requested. font-display=swap prevents invisible text while the
    external stylesheet and fonts load; the stylesheet request itself
    can still block initial rendering until it resolves.
+
+   Deliberate #277 decision: keep the documented Google Fonts provider
+   rather than self-hosting or preconnecting in this issue. The provider
+   is controlled, only used weights are requested, and fallback families
+   are defined in --font-display / --font-body. Revisit if a
+   non-blocking or self-hosted font strategy is approved separately
+   (guideline §4.3).
    ---------------------------------------------------------- */
 @import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap');
 
@@ -207,6 +214,7 @@
   html {
     font-size: 16px;
     scroll-behavior: smooth;
+    color-scheme: dark;
   }
 
   /* Respect reduced-motion preferences */
@@ -288,5 +296,11 @@
   select {
     font-family: var(--font-body);
     font-size: var(--text-base);
+  }
+
+  /* Keep native option lists legible on dark form surfaces. */
+  select option {
+    background-color: var(--color-surface-raised);
+    color: var(--color-text-primary);
   }
 }
