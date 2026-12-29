@@ -33,6 +33,7 @@ services:
     build:
       context: ./server
       dockerfile: Dockerfile
+      target: development
     restart: "${DOCKER_RESTART_POLICY:-unless-stopped}"
     environment:
       # Application metadata, environment name, and debug mode.

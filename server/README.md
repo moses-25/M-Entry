@@ -208,9 +208,10 @@ The backend Docker workflow uses `server/Dockerfile` and the root `compose.yaml`
 - Sets `PYTHONDONTWRITEBYTECODE=1`, `PYTHONUNBUFFERED=1`, and `PIP_DISABLE_PIP_VERSION_CHECK=1`.
 - Sets `WORKDIR /app`.
 - Copies `requirements.txt` and installs dependencies with `pip install --no-cache-dir -r requirements.txt`.
-- Copies the server source into the image.
-- Exposes port `8000`.
-- Starts `uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload`.
+- Copies the server source into the image and runs as non-root user `app`.
+- Exposes port `8000` and defines a `/health` health check.
+- Provides a `development` target that starts `uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload` (used by `compose.yaml`).
+- Provides the default `production` target that starts `uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}` without reload; `PORT` defaults to `8000` and can be supplied by the hosting platform.
 
 `server/.dockerignore` excludes local env files, virtual environments, Python caches, test caches, logs, VCS/editor files, and Docker metadata.
 
@@ -715,6 +716,7 @@ The backend and frontend are separate applications in the same repository. Backe
 - [Project README](../README.md)
 - [Frontend Developer Guide](../client/README.md)
 - [Backend Environment Configuration](../docs/development/environment-configuration.md)
+- [DevOps: Docker Image Publishing and Production Deployment](../docs/DEVOPS.md)
 - [Docker Development Environment](../docs/development/docker-development.md)
 - [FastAPI Integration Status](../docs/development/fastapi-integration-status.md)
 - [User and Organization Database Schema](../docs/architecture/user-organization-database-schema.md)

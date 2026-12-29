@@ -165,6 +165,8 @@ docker compose --env-file server/.env --profile pgadmin up -d pgadmin
 
 The API and pgAdmin wait for PostgreSQL to become healthy, and the frontend services wait for the API to become healthy. Migrations remain a host-side step; see [Docker Development Environment](docs/development/docker-development.md) and the [Backend Developer Guide](server/README.md). Use `docker compose --env-file server/.env down` to stop the stack without deleting named volumes; only add `-v` when intentionally discarding local database data.
 
+For production, published frontend and backend images from GHCR are run with `docker-compose.prod.yml`. See [DevOps: Docker Image Publishing and Production Deployment](docs/DEVOPS.md) for workflows, image tags, production Compose commands, and Render deployment guidance.
+
 ## Developer Guides
 
 - **[Frontend Developer Guide](client/README.md)** — local setup, environment variables, Docker profiles, directory architecture, routes and mock/live boundaries, design system, testing, and troubleshooting.
@@ -172,6 +174,7 @@ The API and pgAdmin wait for PostgreSQL to become healthy, and the frontend serv
 
 ## Additional Documentation
 
+- [DevOps: Docker Image Publishing and Production Deployment](docs/DEVOPS.md)
 - [FastAPI Integration Status](docs/development/fastapi-integration-status.md)
 - [Docker Development Environment](docs/development/docker-development.md)
 - [Backend Environment Configuration](docs/development/environment-configuration.md)
