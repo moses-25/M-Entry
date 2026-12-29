@@ -7,10 +7,17 @@ function readClientFile(relativePath) {
   return readFileSync(new URL(`../../${relativePath}`, import.meta.url), 'utf8')
 }
 
+function readRepoFile(relativePath) {
+  return readFileSync(new URL(`../../../${relativePath}`, import.meta.url), 'utf8')
+}
+
 const dockerfile = readClientFile('Dockerfile')
 const nginxConf = readClientFile('nginx.conf')
 const dockerignore = readClientFile('.dockerignore')
-const compose = readFileSync(new URL('../../../compose.yaml', import.meta.url), 'utf8')
+const compose = readRepoFile('compose.yaml')
+const prodCompose = readRepoFile('docker-compose.prod.yml')
+const backendDockerfile = readRepoFile('server/Dockerfile')
+const dockerWorkflow = readRepoFile('.github/workflows/docker-publish.yml')
 
 test('production build bakes a public API base URL and excludes local env files', () => {
   assert.equal(DEFAULT_API_BASE_URL, '/api')
@@ -23,26 +30,60 @@ test('production build bakes a public API base URL and excludes local env files'
   assert.match(dockerfile, /RUN npm run build/)
   assert.match(dockerfile, /FROM nginxinc\/nginx-unprivileged:1\.27-alpine AS production/)
   assert.match(dockerfile, /COPY --from=build \/app\/dist \/usr\/share\/nginx\/html/)
+  assert.match(dockerfile, /COPY --chown=nginx:nginx nginx\.conf \/etc\/nginx\/templates\/default\.conf\.template/)
+  assert.match(dockerfile, /ENV PORT=8080 \\\s*\n\s*API_UPSTREAM=http:\/\/api:8000/)
   assert.match(dockerignore, /^\.env$/m)
   assert.match(dockerignore, /^\.env\.\*$/m)
 })
 
 test('production Nginx config serves SPA deep links with explicit cache boundaries', () => {
-  assert.match(nginxConf, /listen 8080;/)
+  assert.match(nginxConf, /listen \$\{PORT\};/)
   assert.match(nginxConf, /location = \/index\.html \{\s*try_files \$uri =404;\s*add_header Cache-Control "no-cache, no-store, must-revalidate";/m)
   assert.match(nginxConf, /location \^~ \/assets\/ \{\s*try_files \$uri =404;\s*add_header Cache-Control "public, max-age=31536000, immutable";/m)
   assert.match(nginxConf, /location \/ \{\s*try_files \$uri \$uri\/ \/index\.html;\s*\}/m)
 })
 
-test('production Nginx proxies only the /api path prefix to the Compose API service', () => {
-  assert.match(nginxConf, /location = \/api \{\s*proxy_pass http:\/\/api:8000\/;/m)
-  assert.match(nginxConf, /location \^~ \/api\/ \{\s*proxy_pass http:\/\/api:8000\/;/m)
+test('production Nginx proxies only the /api path prefix to the configured API upstream', () => {
+  assert.match(nginxConf, /location = \/api \{\s*proxy_pass \$\{API_UPSTREAM\}\/;/m)
+  assert.match(nginxConf, /location \^~ \/api\/ \{\s*proxy_pass \$\{API_UPSTREAM\}\/;/m)
   const proxyDirectives = nginxConf.match(/^\s*proxy_pass\s+[^;]+;/gm) ?? []
   assert.equal(proxyDirectives.length, 2)
-  assert.ok(proxyDirectives.every((line) => line.trim() === 'proxy_pass http://api:8000/;'))
+  assert.ok(proxyDirectives.every((line) => line.trim() === 'proxy_pass ${API_UPSTREAM}/;'))
 })
 
 test('Compose frontend profile uses the production target and build-time API URL', () => {
   assert.match(compose, /target: production\s*args:\s*VITE_API_BASE_URL: "\$\{VITE_API_BASE_URL:-\/api\}"/m)
   assert.match(compose, /127\.0\.0\.1:\$\{FRONTEND_PORT:-8080\}:8080/)
+})
+
+test('development Compose keeps the backend reload target', () => {
+  assert.match(compose, /context: \.\/server\s*dockerfile: Dockerfile\s*target: development/m)
+})
+
+test('backend production image supports dynamic ports and runs without reload', () => {
+  assert.match(backendDockerfile, /FROM base AS production/)
+  assert.match(backendDockerfile, /--port \\"\$\{PORT:-8000\}\\"/)
+  assert.match(backendDockerfile, /USER app/)
+  assert.doesNotMatch(backendDockerfile.split('FROM base AS production')[1], /--reload/)
+})
+
+test('production Compose pulls GHCR images and contains no local build contexts', () => {
+  assert.match(prodCompose, /BACKEND_IMAGE:-ghcr\.io\/moses-25\/m-entry-backend/)
+  assert.match(prodCompose, /FRONTEND_IMAGE:-ghcr\.io\/moses-25\/m-entry-frontend/)
+  assert.doesNotMatch(prodCompose, /^\s*build:/m)
+  assert.match(prodCompose, /ENVIRONMENT: "production"/)
+  assert.match(prodCompose, /DEBUG: "false"/)
+})
+
+test('Docker workflow validates pull requests without publishing production images', () => {
+  assert.match(dockerWorkflow, /pull_request:\s*\n\s*branches:\s*\n\s*- main/)
+  assert.match(dockerWorkflow, /push:\s*\n\s*branches:\s*\n\s*- main\s*\n\s*tags:\s*\n\s*- ['"]v\*\.\*\.\*['"]/)
+  assert.match(dockerWorkflow, /packages: write/)
+  assert.match(dockerWorkflow, /if: github\.event_name != 'pull_request'/)
+  assert.match(dockerWorkflow, /push: \$\{\{ github\.event_name != 'pull_request' \}\}/)
+  assert.match(dockerWorkflow, /load: \$\{\{ github\.event_name == 'pull_request' \}\}/)
+  assert.match(dockerWorkflow, /type=sha,format=long,prefix=/)
+  assert.match(dockerWorkflow, /type=semver,pattern=v\{\{version\}\}/)
+  assert.match(dockerWorkflow, /type=raw,value=latest,enable=\{\{is_default_branch\}\}/)
+  assert.match(dockerWorkflow, /flavor: \|\s*\n\s*latest=false/)
 })

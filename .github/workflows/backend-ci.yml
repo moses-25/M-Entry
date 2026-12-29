@@ -1,12 +1,10 @@
 name: Backend CI
 
 on:
-  push:
-    branches:
-      - main
-  pull_request:
-    branches:
-      - main
+  workflow_call:
+
+permissions:
+  contents: read
 
 jobs:
   backend-tests:
@@ -32,7 +30,7 @@ jobs:
       DATABASE_SOURCE: local
       DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/m_entry_test
       SUPABASE_DATABASE_URL: ""
-      SECRET_KEY: ci-test-secret-key-0123456789abcdef
+      SECRET_KEY: ci-test-secret-key-0123456789abcdef # gitleaks:allow (test-only, not a real secret)
       ENVIRONMENT: testing
       DEBUG: "true"
       RUN_DATABASE_INTEGRATION_TESTS: "1"
@@ -43,10 +41,10 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
           cache: pip
@@ -63,7 +61,7 @@ jobs:
             "DATABASE_SOURCE=local" \
             "DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/m_entry_test" \
             "SUPABASE_DATABASE_URL=" \
-            "SECRET_KEY=ci-test-secret-key-0123456789abcdef" \
+            "SECRET_KEY=${SECRET_KEY}" \
             "ENVIRONMENT=testing" \
             "DEBUG=true" > .env
 

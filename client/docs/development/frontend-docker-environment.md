@@ -105,15 +105,17 @@ Nginx serves the SPA with the following behavior:
 - `index.html` and SPA fallback responses use no-cache headers.
 - Unknown non-API routes fall back to `index.html` for client-side routing.
 - Missing files under `/assets/` return `404` instead of `index.html`.
-- `/api` and `/api/...` are reverse-proxied to `http://api:8000` with the `/api`
-  prefix removed.
+- `/api` and `/api/...` are reverse-proxied to the configured `API_UPSTREAM`
+  (default `http://api:8000`) with the `/api` prefix removed. `client/nginx.conf`
+  is rendered from the Nginx template directory at container startup using the
+  `PORT` and `API_UPSTREAM` environment variables.
 - Paths such as `/apiary` are not proxied because the location matching is
   segment-aware.
 
-The production container listens on port `8080` and includes a health check
-against `http://127.0.0.1:8080/`. In Compose it waits for the API health check
-before starting, and Nginx resolves the `api` upstream through the Compose
-network.
+The production container listens on `${PORT}` (default `8080`) and includes a
+health check against `http://127.0.0.1:${PORT}/`. In Compose it waits for the
+API health check before starting, and Nginx resolves the default `api` upstream
+through the Compose network.
 
 To build the production image directly without starting Compose services:
 
@@ -121,9 +123,10 @@ To build the production image directly without starting Compose services:
 docker build --target production --build-arg VITE_API_BASE_URL=/api -t m-entry-frontend ./client
 ```
 
-Running that image outside Compose still requires an `api` host reachable on the
-same Docker network because the Nginx configuration proxies `/api` to
-`http://api:8000`. Use the Compose command above for the complete local stack.
+Running that image outside Compose without an `api` host on the same Docker
+network requires setting `API_UPSTREAM` to a reachable backend URL (for example
+`API_UPSTREAM=https://api.example.com`) and optionally `PORT`. Use the Compose
+command above for the complete local stack.
 
 ### Verified production serving behavior
 
@@ -159,6 +162,8 @@ docker compose --env-file server/.env --profile frontend rm frontend
 | `VITE_API_BASE_URL` | Build time and local development | Public browser configuration embedded in the bundle | `/api` |
 | `DEV_API_PROXY_TARGET` | Dev server runtime | Node-side Vite proxy target; never exposed to browser code | `http://127.0.0.1:8000` locally; `http://api:8000` in Compose |
 | `DEV_HMR_CLIENT_PORT` | Dev server runtime | Node-side HMR client port; used when the browser connects through a published host port | Unset locally; `FRONTEND_DEV_PORT` in Compose |
+| `PORT` | Production container runtime | Port Nginx listens on inside the production container | `8080`; Render provides its own `PORT` |
+| `API_UPSTREAM` | Production container runtime | Backend base URL for the Nginx `/api` proxy; no trailing slash | `http://api:8000` |
 | `FRONTEND_DEV_PORT` | Compose interpolation | Host port mapped to the development container's port `5173` | `5173` |
 | `FRONTEND_PORT` | Compose interpolation | Host port mapped to the production container's port `8080` | `8080` |
 
@@ -191,10 +196,12 @@ requests same-origin, so no browser CORS changes are required for the current
 FastAPI application.
 
 The frontend container assumes the backend is reachable at `api:8000` on the
-same Compose network. In a hosted container environment, the Compose network,
-upstream name, TLS termination, and public API reachability must be configured
-by the hosting platform; the repository does not include production secrets or
-host-specific infrastructure configuration.
+same Compose network by default. In a hosted container environment, set
+`API_UPSTREAM` to the backend URL (and leave `PORT` to the platform or set it
+above `1024`); TLS termination and public API reachability are provided by the
+hosting platform. The repository does not include production secrets or
+host-specific infrastructure configuration. Published GHCR images and
+production deployment steps are documented in [DevOps](../../../docs/DEVOPS.md).
 
 ### Alternative: Vercel source deployment
 

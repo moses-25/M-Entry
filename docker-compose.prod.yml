@@ -1,0 +1,83 @@
+# Production stack: pulls published images from GitHub Container Registry.
+# It never builds from local source code. Use with a production environment
+# file, for example:
+#   docker compose -p m-entry-prod --env-file .env.production \
+#     -f docker-compose.prod.yml pull
+#   docker compose -p m-entry-prod --env-file .env.production \
+#     -f docker-compose.prod.yml up -d
+name: m-entry-prod
+
+services:
+  postgres:
+    image: "${POSTGRES_IMAGE:-postgres:16}"
+    restart: "${DOCKER_RESTART_POLICY:-unless-stopped}"
+    command: ["postgres", "-c", "timezone=UTC", "-c", "log_timezone=UTC"]
+    environment:
+      POSTGRES_DB: "${POSTGRES_DB:?POSTGRES_DB must be set}"
+      POSTGRES_USER: "${POSTGRES_USER:?POSTGRES_USER must be set}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+    # No host port is published: PostgreSQL is reachable only on the Compose network.
+
+  api:
+    image: "${BACKEND_IMAGE:-ghcr.io/moses-25/m-entry-backend}:${IMAGE_TAG:-latest}"
+    restart: "${DOCKER_RESTART_POLICY:-unless-stopped}"
+    environment:
+      APP_NAME: "${APP_NAME:-M-Entry API}"
+      APP_VERSION: "${APP_VERSION:-0.1.0}"
+      # Production mode is enforced here so a development .env cannot enable debug mode.
+      ENVIRONMENT: "production"
+      DEBUG: "false"
+      DATABASE_SOURCE: "${DATABASE_SOURCE:-local}"
+      SUPABASE_DATABASE_URL: "${SUPABASE_DATABASE_URL:-}"
+      DATABASE_URL: "postgresql+asyncpg://${POSTGRES_USER:?POSTGRES_USER must be set}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:?POSTGRES_DB must be set}"
+      SECRET_KEY: "${SECRET_KEY:?SECRET_KEY must be set}"
+      DB_POOL_SIZE: "${DB_POOL_SIZE:-5}"
+      DB_MAX_OVERFLOW: "${DB_MAX_OVERFLOW:-10}"
+      DB_POOL_TIMEOUT: "${DB_POOL_TIMEOUT:-30}"
+      DB_POOL_RECYCLE: "${DB_POOL_RECYCLE:-1800}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ.get('PORT', '8000') + '/health', timeout=3)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    # API is internal-only; the frontend Nginx proxies /api to api:8000.
+
+  frontend:
+    image: "${FRONTEND_IMAGE:-ghcr.io/moses-25/m-entry-frontend}:${IMAGE_TAG:-latest}"
+    restart: "${DOCKER_RESTART_POLICY:-unless-stopped}"
+    environment:
+      PORT: "8080"
+      API_UPSTREAM: "${API_UPSTREAM:-http://api:8000}"
+    ports:
+      - "${FRONTEND_BIND_ADDRESS:-127.0.0.1}:${FRONTEND_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:$${PORT}/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  postgres_data:
+    name: "${PROD_POSTGRES_DATA_VOLUME:-m_entry_prod_postgres_data}"
