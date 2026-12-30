@@ -19,6 +19,9 @@ CONFIG_ENV_VARS = (
     "DB_MAX_OVERFLOW",
     "DB_POOL_TIMEOUT",
     "DB_POOL_RECYCLE",
+    "CORS_ORIGINS",
+    "CORS_ALLOW_METHODS",
+    "CORS_ALLOW_HEADERS",
 )
 
 SUPABASE_DATABASE_URL = (
@@ -109,7 +112,7 @@ class StartupValidationTests(unittest.TestCase):
         result = self.run_app_import(
             DATABASE_SOURCE="supabase",
             SUPABASE_DATABASE_URL=(
-                "postgresql://postgres.project_ref:supabase_password@"
+                "mysql://postgres.project_ref:supabase_password@"
                 "aws-0-region.pooler.supabase.com:5432/postgres"
             ),
         )
@@ -120,6 +123,19 @@ class StartupValidationTests(unittest.TestCase):
         self.assertIn("scheme", output)
         self.assertNotIn(SUPABASE_PASSWORD, output)
         self.assertNotIn(VALID_ENV["DATABASE_URL"], output)
+
+    def test_render_postgresql_url_allows_startup(self):
+        result = self.run_app_import(
+            DATABASE_URL=(
+                "postgresql://test_user:test_password@render-host:5432/test_db"
+                "?sslmode=require"
+            ),
+        )
+        output = self.combined_output(result)
+
+        self.assertEqual(result.returncode, 0, msg=output)
+        self.assertNotIn("test_password", output)
+        self.assertNotIn("render-host", output)
 
     def test_production_placeholder_supabase_password_prevents_startup(self):
         placeholder_password = "CHANGE_ME_SUPABASE_DB_PASSWORD"

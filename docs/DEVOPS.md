@@ -300,9 +300,15 @@ For local development, `compose.yaml` remains unchanged in behavior: the API
 build uses the `development` target with reload, the frontend profiles build
 locally, and `server/.env` is still the development environment file.
 
-## 7. Deploying the images on Render
+## 7. Deploying on Render
 
-Render supports image-backed services through **New > Web Service > Existing
+The M-Entry production deployment uses Render's Git-backed Docker Web Service for
+the backend and Render's Git-backed Static Site for the frontend. Existing Render
+PostgreSQL is reused as the managed database. For step-by-step guides using those
+service types, see [Manual Render Backend Deployment](deployment/render-backend-manual.md)
+and [Manual Render Frontend Deployment](deployment/render-frontend-manual.md).
+
+Render also supports image-backed services through **New > Web Service > Existing
 Image** (or the equivalent Blueprint/API configuration). Render does **not**
 automatically redeploy an image-backed service when a new image is pushed to
 GHCR, and this repository does not configure a Render deploy hook.
@@ -330,13 +336,19 @@ Backend environment variables:
 | `DEBUG` | `false` |
 | `SECRET_KEY` | Strong random value of at least 32 bytes, not a placeholder. Generate with `python -c "import secrets; print(secrets.token_urlsafe(32))"`. |
 | `DATABASE_SOURCE` | `local` (for Render PostgreSQL or any custom URL) or `supabase`. |
-| `DATABASE_URL` | `postgresql+asyncpg://<user>:<password>@<host>:<port>/<database>` when `DATABASE_SOURCE=local`. Convert a Render `postgresql://` URL scheme to `postgresql+asyncpg://`. |
+| `DATABASE_URL` | The Render PostgreSQL connection URL when `DATABASE_SOURCE=local`. `postgresql://` URLs are accepted and normalized to `postgresql+asyncpg://`; append `?sslmode=require` for external Render URLs (normalized to asyncpg's `?ssl=require`). |
 | `SUPABASE_DATABASE_URL` | `postgresql+asyncpg://...` with `?ssl=require` when `DATABASE_SOURCE=supabase`. |
+| `CORS_ORIGINS` | Exact frontend origin(s) allowed by FastAPI `CORSMiddleware`, comma-separated (for example `https://<frontend-service>.onrender.com`). Required when the frontend Static Site calls the backend cross-origin. |
+| `CORS_ALLOW_METHODS`, `CORS_ALLOW_HEADERS` | Optional CORS allow lists; defaults cover the implemented GET endpoints and standard headers. |
 
 Provision the PostgreSQL database separately (Render PostgreSQL, Supabase, or
 another managed PostgreSQL service). The API image does not store persistent
 files, so no Render disk is required. The application validates configuration
 at startup and rejects production placeholder secrets.
+
+For a step-by-step manual deployment using the Render Dashboard, an existing
+Render PostgreSQL database, and the frontend Static Site, see
+[Manual Render Backend Deployment](deployment/render-backend-manual.md).
 
 ### Frontend service
 
@@ -353,11 +365,17 @@ Frontend environment variables:
 | --- | --- |
 | `API_UPSTREAM` | The backend base URL **without a trailing slash**, for example `https://<backend-service>.onrender.com`. Render's private-network URL may be used if both services are in the same region. |
 
-The browser calls the frontend origin at `/api/...`; the frontend Nginx proxies
-those requests to `API_UPSTREAM`. Cross-origin browser requests are therefore
-not required, which matters because the current FastAPI application does not
-wire CORS middleware. `VITE_API_BASE_URL` is baked into the frontend image as
-`/api` during the CI build; it is not a runtime Render variable.
+With the Nginx image, the browser calls the frontend origin at `/api/...` and
+Nginx proxies those requests to `API_UPSTREAM`, so same-origin proxying does not
+require CORS. A Render Static Site has no Nginx proxy: it calls the backend
+public origin directly using the build-time `VITE_API_BASE_URL`, so the
+backend's `CORS_ORIGINS` must include the Static Site origin. `VITE_API_BASE_URL`
+is baked into the frontend bundle at build time; it is not a runtime Render
+variable for the Nginx image.
+
+For step-by-step Render Static Site settings, build-time environment variables,
+SPA rewrite rules, and verification, see
+[Manual Render Frontend Deployment](deployment/render-frontend-manual.md).
 
 ### Updating and rollbacks on Render
 

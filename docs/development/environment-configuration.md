@@ -44,6 +44,9 @@ should import and use `get_settings()` instead.
 | `DB_MAX_OVERFLOW`      | `db_max_overflow`        | No                    | `10`           |
 | `DB_POOL_TIMEOUT`      | `db_pool_timeout`        | No                    | `30`           |
 | `DB_POOL_RECYCLE`      | `db_pool_recycle`        | No                    | `1800`         |
+| `CORS_ORIGINS`         | `cors_origins`           | No                    | `http://localhost:5173,http://127.0.0.1:5173` |
+| `CORS_ALLOW_METHODS`   | `cors_allow_methods`     | No                    | `GET,POST,PUT,PATCH,DELETE,OPTIONS` |
+| `CORS_ALLOW_HEADERS`   | `cors_allow_headers`     | No                    | `Authorization,Content-Type,Accept` |
 
 `DATABASE_SOURCE` selects the active database URL. When it is `local`, `DATABASE_URL`
 is required. When it is `supabase`, `SUPABASE_DATABASE_URL` is required and becomes the
@@ -53,6 +56,12 @@ active `database_url` value. `SECRET_KEY`, `DATABASE_URL`, and
 The `DB_POOL_*` settings configure the asynchronous SQLAlchemy engine connection pool.
 `DB_POOL_TIMEOUT` and `DB_POOL_RECYCLE` are measured in seconds. All pool settings are
 validated when settings are loaded.
+
+The `CORS_*` settings are comma-separated environment strings used by FastAPI
+`CORSMiddleware`. Origins are trimmed, trailing slashes are removed, and duplicates are
+dropped; methods are uppercased; headers are deduplicated case-insensitively. A hosted
+frontend on a different origin (such as a Render Static Site) must be listed explicitly
+in `CORS_ORIGINS`. Credentials are not enabled by the middleware.
 
 ## Database environments
 
@@ -78,14 +87,16 @@ the application never merges or synchronizes their data.
   `DATABASE_SOURCE=supabase`. For host-side runs, it can be omitted.
 - Preferably copy the complete connection string from the Supabase dashboard under
   **Project Settings > Database > Connection string**.
-- Change the scheme from `postgresql://` to `postgresql+asyncpg://`.
+- Use the connection string with `postgresql+asyncpg://`; `postgresql://` is also
+  accepted and normalized to `postgresql+asyncpg://` automatically.
 - Use the database password, not an API key or service-role key.
 - If you manually insert a password containing reserved URL characters, such as
   `@`, `:`, `/`, `?`, or `#`, percent-encode those characters in the URL.
 - The local Docker `POSTGRES_PASSWORD` URL-unreserved restriction is specific to
   Compose interpolation and does not apply to Supabase credentials.
-- Supabase requires TLS. Use `?ssl=require` for `asyncpg` unless your connection
-  string already supplies equivalent TLS settings.
+- Supabase requires TLS. Use `?ssl=require` (or `?sslmode=require`, which is
+  normalized to `ssl=require` for `asyncpg`) unless your connection string already
+  supplies equivalent TLS settings.
 - Use the host, port, username, and database shown for your Supabase project.
 
 Supabase connection options:
@@ -632,12 +643,17 @@ Validation rules:
 - The active database URL must be present and non-empty. For `local`, this is
   `DATABASE_URL`; for `supabase`, it is `SUPABASE_DATABASE_URL`.
 - When `DATABASE_SOURCE=supabase`, `SUPABASE_DATABASE_URL` must be set or startup fails.
-- `DATABASE_URL` must use the exact, lowercase `postgresql+asyncpg://` scheme.
+- The active database URL must use a lowercase `postgresql+asyncpg://`,
+  `postgresql://`, or `postgres://` scheme. Render-style `postgresql://` and
+  `postgres://` URLs are normalized to `postgresql+asyncpg://` before validation and
+  engine creation. `sslmode` query parameters are normalized to asyncpg's `ssl`
+  parameter; if both are present, the explicit `ssl` value wins.
 - `DATABASE_URL` must not have leading or trailing whitespace or line breaks.
 - `DATABASE_URL` must include a host.
 - `DATABASE_URL` must include exactly one database path segment.
 - `DATABASE_URL` must not include a fragment. Query parameters, such as
-  `?ssl=require`, are allowed.
+  `?ssl=require` or Render's `?sslmode=require`, are allowed and normalized for
+  asyncpg.
 - `DATABASE_URL` must not include an explicitly empty port. If a port is present, it
   must be between 1 and 65535.
 - IPv6 hosts must be enclosed in brackets, for example
@@ -654,6 +670,11 @@ Validation rules:
 - `DB_MAX_OVERFLOW` must be an integer greater than or equal to 0.
 - `DB_POOL_TIMEOUT` must be a finite number greater than 0.
 - `DB_POOL_RECYCLE` must be an integer greater than 0.
+- `CORS_ORIGINS` must contain at least one entry. Each entry must be `*` or an
+  `http`/`https` origin with a host and without credentials, path, query, or
+  fragment.
+- `CORS_ALLOW_METHODS` must contain at least one HTTP method name (uppercase) or
+  `*`; `CORS_ALLOW_HEADERS` must contain at least one valid HTTP header name or `*`.
 - In `production`, placeholder values are rejected for `SECRET_KEY` and for the
   password in `DATABASE_URL`. Recognized placeholder markers include `CHANGE_ME`,
   `CHANGE-ME`, `CHANGEME`, `REPLACE_ME`, `YOUR_SECRET_HERE`, and `PLACEHOLDER`.
@@ -677,8 +698,9 @@ Common failures:
 - `SECRET_KEY must not contain leading or trailing whitespace` — remove the padding.
 - `APP_NAME must not be empty` / `APP_VERSION must not be empty` — provide non-blank
   values.
-- `DATABASE_URL must use the postgresql+asyncpg:// scheme` — use the exact lowercase
-  scheme.
+- `DATABASE_URL must use the postgresql+asyncpg:// scheme` — use a lowercase
+  `postgresql+asyncpg://`, `postgresql://`, or `postgres://` URL. Check for typos or
+  uppercase scheme text.
 - `DATABASE_URL must not contain leading or trailing whitespace` — remove padding or
   line breaks.
 - `DATABASE_URL must not include an empty port` — remove the trailing colon or provide
@@ -781,9 +803,13 @@ in documentation, tests, logs, or error messages.
   names are not scanned.
 - Set `DATABASE_SOURCE` and provide the matching production database URL. Production
   should use a hosted PostgreSQL database, not the local Docker service.
-- Use an active production database URL with the exact lowercase
-  `postgresql+asyncpg://` scheme, a single database name, no fragment, and no leading
-  or trailing whitespace.
+- Use an active production database URL with a lowercase `postgresql+asyncpg://`,
+  `postgresql://`, or `postgres://` scheme, a single database name, no fragment, and no
+  leading or trailing whitespace. Render-style `postgresql://` URLs and
+  `?sslmode=require` parameters are accepted and adapted for asyncpg.
+- Set `CORS_ORIGINS` to the exact production frontend origin(s) when the frontend is
+  hosted separately (for example a Render Static Site). See the
+  [Manual Render Backend Deployment](../deployment/render-backend-manual.md) guide.
 - Never commit `server/.env` or real credentials.
 
 ## Verification
@@ -792,11 +818,12 @@ From `server/`:
 
 ```bash
 python -m unittest discover -s tests -t . -v
-python -m py_compile app/core/config.py app/db/engine.py app/db/session.py app/db/dependencies.py app/db/connectivity.py app/main.py tests/test_config.py tests/test_engine.py tests/test_session.py tests/test_dependencies.py tests/test_connectivity.py tests/test_startup.py tests/test_database_integration.py
+python -m py_compile app/core/config.py app/db/engine.py app/db/session.py app/db/dependencies.py app/db/connectivity.py app/main.py tests/test_config.py tests/test_engine.py tests/test_session.py tests/test_dependencies.py tests/test_connectivity.py tests/test_cors.py tests/test_startup.py tests/test_database_integration.py
 ```
 
 The test suite covers configuration loading, precedence, defaults, validation rules,
-secret sanitization, engine construction, engine disposal, session factory
+secret sanitization, Render PostgreSQL URL normalization, CORS parsing and
+middleware behavior, engine construction, engine disposal, session factory
 configuration and lifecycle, FastAPI database dependency injection and cleanup,
 database connectivity checks, readiness responses, liveness independence from the
 database, and application startup with valid and invalid configuration.

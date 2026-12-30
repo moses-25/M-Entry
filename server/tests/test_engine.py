@@ -20,6 +20,9 @@ CONFIG_ENV_VARS = (
     "DB_MAX_OVERFLOW",
     "DB_POOL_TIMEOUT",
     "DB_POOL_RECYCLE",
+    "CORS_ORIGINS",
+    "CORS_ALLOW_METHODS",
+    "CORS_ALLOW_HEADERS",
 )
 
 LOCAL_DATABASE_URL = (
@@ -131,6 +134,27 @@ class EngineFactoryTests(unittest.TestCase):
             self.assertEqual(engine.url.port, 5432)
             self.assertEqual(engine.url.database, "test_db")
             self.assertEqual(engine.url.username, "test_user")
+        finally:
+            dispose(engine)
+
+    def test_render_postgresql_url_is_supported_by_asyncpg_engine(self):
+        settings = make_settings(
+            database_url=(
+                "postgresql://test_user:test_password@render-host:5432/test_db"
+                "?sslmode=require"
+            )
+        )
+        engine = _engine_module.create_database_engine(settings)
+
+        try:
+            self.assertEqual(engine.url.drivername, "postgresql+asyncpg")
+            self.assertEqual(engine.url.host, "render-host")
+            self.assertEqual(engine.url.port, 5432)
+            self.assertEqual(engine.url.database, "test_db")
+            self.assertEqual(engine.url.query.get("ssl"), "require")
+            _, connect_args = engine.dialect.create_connect_args(engine.url)
+            self.assertEqual(connect_args["ssl"], "require")
+            self.assertNotIn("sslmode", connect_args)
         finally:
             dispose(engine)
 

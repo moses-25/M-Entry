@@ -3,17 +3,21 @@ from __future__ import annotations
 import re
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
-from urllib.parse import unquote, urlsplit
+from typing import Annotated, Literal
+from urllib.parse import parse_qsl, unquote, urlencode, urlsplit, urlunsplit
 
-from pydantic import Field, SecretStr, ValidationError, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 
 Environment = Literal["development", "testing", "staging", "production"]
 
 SUPPORTED_DATABASE_SCHEME = "postgresql+asyncpg"
+POSTGRES_SCHEME_ALIASES = (
+    ("postgres://", f"{SUPPORTED_DATABASE_SCHEME}://"),
+    ("postgresql://", f"{SUPPORTED_DATABASE_SCHEME}://"),
+)
 SECRET_KEY_MIN_BYTES = 32
 RESTRICTED_DEBUG_ENVIRONMENTS = ("staging", "production")
 PLACEHOLDER_MARKERS = (
@@ -23,10 +27,76 @@ PLACEHOLDER_MARKERS = (
     "YOUR_SECRET_HERE",
     "PLACEHOLDER",
 )
+DEFAULT_CORS_ORIGINS = ["http://localhost:5173", "http://127.0.0.1:5173"]
+DEFAULT_CORS_ALLOW_METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+DEFAULT_CORS_ALLOW_HEADERS = ["Authorization", "Content-Type", "Accept"]
+HEADER_TOKEN_PATTERN = re.compile(r"^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$")
 
 
 class ConfigurationError(RuntimeError):
     """Raised when application configuration is missing or unsafe."""
+
+
+def _normalize_database_url(value):
+    if isinstance(value, SecretStr):
+        raw_value = value.get_secret_value()
+        preserve_secret = True
+    elif isinstance(value, str):
+        raw_value = value
+        preserve_secret = False
+    else:
+        return value
+
+    normalized = raw_value
+    for prefix, replacement in POSTGRES_SCHEME_ALIASES:
+        if normalized.startswith(prefix):
+            normalized = replacement + normalized[len(prefix) :]
+            break
+
+    try:
+        parsed = urlsplit(normalized)
+    except ValueError:
+        return SecretStr(normalized) if preserve_secret else normalized
+
+    if parsed.query:
+        pairs = parse_qsl(parsed.query, keep_blank_values=True)
+        has_ssl = any(key.lower() == "ssl" for key, _ in pairs)
+        normalized_pairs = []
+        for key, item_value in pairs:
+            if key.lower() == "sslmode":
+                if has_ssl:
+                    continue
+                normalized_pairs.append(("ssl", item_value))
+                has_ssl = True
+            else:
+                normalized_pairs.append((key, item_value))
+        normalized = urlunsplit(
+            parsed._replace(query=urlencode(normalized_pairs, doseq=False))
+        )
+
+    return SecretStr(normalized) if preserve_secret else normalized
+
+
+def _parse_csv_values(value):
+    if isinstance(value, str):
+        values = value.split(",")
+    elif isinstance(value, (list, tuple)):
+        values = value
+    else:
+        return value
+
+    parsed = []
+    for item in values:
+        if not isinstance(item, str):
+            continue
+        item = item.strip()
+        if item:
+            parsed.append(item)
+    return parsed
+
+
+def _dedupe_preserving_order(values):
+    return list(dict.fromkeys(values))
 
 
 def _format_validation_error(exc: ValidationError) -> str:
@@ -64,6 +134,50 @@ class Settings(BaseSettings):
     db_max_overflow: int = Field(default=10, ge=0)
     db_pool_timeout: float = Field(default=30.0, gt=0, allow_inf_nan=False)
     db_pool_recycle: int = Field(default=1800, gt=0)
+    cors_origins: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: list(DEFAULT_CORS_ORIGINS)
+    )
+    cors_allow_methods: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: list(DEFAULT_CORS_ALLOW_METHODS)
+    )
+    cors_allow_headers: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: list(DEFAULT_CORS_ALLOW_HEADERS)
+    )
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def _parse_cors_origins(cls, value):
+        values = _parse_csv_values(value)
+        if not isinstance(values, list):
+            return values
+        normalized = [
+            item.rstrip("/") if item != "*" else item
+            for item in values
+        ]
+        return _dedupe_preserving_order(normalized)
+
+    @field_validator("cors_allow_methods", mode="before")
+    @classmethod
+    def _parse_cors_methods(cls, value):
+        values = _parse_csv_values(value)
+        if not isinstance(values, list):
+            return values
+        return _dedupe_preserving_order(item.upper() for item in values)
+
+    @field_validator("cors_allow_headers", mode="before")
+    @classmethod
+    def _parse_cors_headers(cls, value):
+        values = _parse_csv_values(value)
+        if not isinstance(values, list):
+            return values
+        deduped = []
+        seen = set()
+        for item in values:
+            key = item.lower()
+            if key not in seen:
+                seen.add(key)
+                deduped.append(item)
+        return deduped
 
     @model_validator(mode="before")
     @classmethod
@@ -86,7 +200,13 @@ class Settings(BaseSettings):
                     "SUPABASE_DATABASE_URL must be set when "
                     "DATABASE_SOURCE=supabase"
                 )
-            data["database_url"] = supabase_url
+            normalized_url = _normalize_database_url(supabase_url)
+            data["supabase_database_url"] = normalized_url
+            data["database_url"] = normalized_url
+        elif "database_url" in data:
+            data["database_url"] = _normalize_database_url(
+                data["database_url"]
+            )
         return data
 
     @model_validator(mode="wrap")
@@ -110,6 +230,7 @@ class Settings(BaseSettings):
             *self._application_metadata_errors(),
             *self._database_url_errors(),
             *self._secret_key_errors(),
+            *self._cors_errors(),
         ]
         if self.environment in RESTRICTED_DEBUG_ENVIRONMENTS and self.debug:
             errors.append(
@@ -220,6 +341,56 @@ class Settings(BaseSettings):
             )
         if self.environment == "production" and _contains_placeholder(stripped):
             errors.append("SECRET_KEY must not use a placeholder value in production")
+        return errors
+
+    def _cors_errors(self) -> list[str]:
+        errors = []
+        if not self.cors_origins:
+            errors.append("CORS_ORIGINS must include at least one origin")
+        for origin in self.cors_origins:
+            if origin == "*":
+                continue
+            try:
+                parsed = urlsplit(origin)
+            except ValueError:
+                errors.append("CORS_ORIGINS contains an invalid origin")
+                continue
+            if (
+                parsed.scheme not in ("http", "https")
+                or not parsed.hostname
+            ):
+                errors.append(
+                    "CORS_ORIGINS entries must be http(s) origins"
+                )
+            elif (
+                parsed.username
+                or parsed.password
+                or parsed.path
+                or parsed.query
+                or parsed.fragment
+            ):
+                errors.append(
+                    "CORS_ORIGINS entries must not include credentials, paths, "
+                    "query strings, or fragments"
+                )
+
+        if not self.cors_allow_methods:
+            errors.append("CORS_ALLOW_METHODS must include at least one method")
+        for method in self.cors_allow_methods:
+            if method != "*" and not re.fullmatch(r"[A-Z]+", method):
+                errors.append(
+                    "CORS_ALLOW_METHODS entries must be HTTP method names or *"
+                )
+                break
+
+        if not self.cors_allow_headers:
+            errors.append("CORS_ALLOW_HEADERS must include at least one header")
+        for header in self.cors_allow_headers:
+            if header != "*" and not HEADER_TOKEN_PATTERN.fullmatch(header):
+                errors.append(
+                    "CORS_ALLOW_HEADERS entries must be HTTP header names or *"
+                )
+                break
         return errors
 
 

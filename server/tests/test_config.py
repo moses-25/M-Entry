@@ -24,6 +24,9 @@ CONFIG_ENV_VARS = (
     "DB_MAX_OVERFLOW",
     "DB_POOL_TIMEOUT",
     "DB_POOL_RECYCLE",
+    "CORS_ORIGINS",
+    "CORS_ALLOW_METHODS",
+    "CORS_ALLOW_HEADERS",
 )
 
 VALID_DATABASE_URL = "postgresql+asyncpg://test_user:test_password@localhost:5432/test_db"
@@ -289,7 +292,7 @@ class DatabaseSourceTests(unittest.TestCase):
 
     def test_supabase_url_uses_existing_database_url_validation(self):
         invalid_url = (
-            "postgresql://postgres.project_ref:supabase_password@"
+            "mysql://postgres.project_ref:supabase_password@"
             "aws-0-region.pooler.supabase.com:5432/postgres"
         )
         with self.assertRaises(ConfigurationError) as raised:
@@ -302,6 +305,27 @@ class DatabaseSourceTests(unittest.TestCase):
         self.assertIn("SUPABASE_DATABASE_URL must use", message)
         self.assertIn("postgresql+asyncpg", message)
         assert_no_secret_leak(self, raised.exception, SUPABASE_PASSWORD)
+
+    def test_supabase_render_url_is_normalized(self):
+        render_url = (
+            "postgresql://postgres.project_ref:supabase_password@"
+            "aws-0-region.pooler.supabase.com:5432/postgres?sslmode=require"
+        )
+        settings = build_settings(
+            DATABASE_SOURCE="supabase",
+            SUPABASE_DATABASE_URL=render_url,
+        )
+
+        expected = (
+            "postgresql+asyncpg://postgres.project_ref:supabase_password@"
+            "aws-0-region.pooler.supabase.com:5432/postgres?ssl=require"
+        )
+        self.assertEqual(settings.database_url.get_secret_value(), expected)
+        self.assertEqual(
+            settings.supabase_database_url.get_secret_value(), expected
+        )
+        self.assertNotIn(SUPABASE_PASSWORD, repr(settings))
+        self.assertNotIn(render_url, settings.model_dump_json())
 
     def test_supabase_secret_is_masked_in_repr_and_serialized_output(self):
         settings = build_settings(
@@ -465,13 +489,52 @@ class DatabaseUrlValidationTests(unittest.TestCase):
         self.assertIn("postgresql+asyncpg", message)
         assert_no_secret_leak(self, raised.exception, "test_password")
 
-    def test_plain_postgresql_scheme_is_rejected(self):
-        with self.assertRaises(ConfigurationError) as raised:
-            build_settings(
-                DATABASE_URL="postgresql://test_user:test_password@localhost:5432/test_db"
-            )
+    def test_render_postgresql_scheme_is_normalized_to_asyncpg(self):
+        render_url = (
+            "postgresql://test_user:test_password@localhost:5432/test_db"
+        )
+        settings = build_settings(DATABASE_URL=render_url)
 
-        self.assertIn("postgresql+asyncpg", str(raised.exception))
+        self.assertEqual(
+            settings.database_url.get_secret_value(),
+            "postgresql+asyncpg://test_user:test_password@localhost:5432/test_db",
+        )
+        self.assertNotIn(DATABASE_PASSWORD, repr(settings))
+
+    def test_postgres_scheme_alias_is_normalized_to_asyncpg(self):
+        settings = build_settings_from_kwargs(
+            database_url="postgres://test_user:test_password@localhost:5432/test_db"
+        )
+        self.assertEqual(
+            settings.database_url.get_secret_value(),
+            "postgresql+asyncpg://test_user:test_password@localhost:5432/test_db",
+        )
+
+    def test_render_sslmode_query_parameter_is_adapted_for_asyncpg(self):
+        settings = build_settings_from_kwargs(
+            database_url=(
+                "postgresql://test_user:test_password@render-host:5432/test_db"
+                "?sslmode=require&application_name=m-entry"
+            )
+        )
+        self.assertEqual(
+            settings.database_url.get_secret_value(),
+            "postgresql+asyncpg://test_user:test_password@render-host:5432/"
+            "test_db?ssl=require&application_name=m-entry",
+        )
+
+    def test_existing_ssl_query_parameter_takes_precedence_over_sslmode(self):
+        settings = build_settings_from_kwargs(
+            database_url=(
+                "postgresql://test_user:test_password@localhost:5432/test_db"
+                "?ssl=verify-full&sslmode=require"
+            )
+        )
+        self.assertEqual(
+            settings.database_url.get_secret_value(),
+            "postgresql+asyncpg://test_user:test_password@localhost:5432/"
+            "test_db?ssl=verify-full",
+        )
 
     def test_database_url_requires_host(self):
         with self.assertRaises(ConfigurationError) as raised:
@@ -582,7 +645,7 @@ class DatabaseUrlValidationTests(unittest.TestCase):
         self.assertIn("fragment", str(raised.exception))
 
     def test_database_url_accepts_query_parameters(self):
-        database_url = VALID_DATABASE_URL + "?sslmode=require"
+        database_url = VALID_DATABASE_URL + "?ssl=require"
         settings = build_settings_from_kwargs(database_url=database_url)
         self.assertEqual(settings.database_url.get_secret_value(), database_url)
 
@@ -592,6 +655,85 @@ class DatabaseUrlValidationTests(unittest.TestCase):
         )
         settings = build_settings_from_kwargs(database_url=database_url)
         self.assertEqual(settings.database_url.get_secret_value(), database_url)
+
+
+
+class CorsSettingsTests(unittest.TestCase):
+    def test_cors_defaults_allow_local_frontend_origins(self):
+        settings = build_settings()
+
+        self.assertEqual(
+            settings.cors_origins,
+            ["http://localhost:5173", "http://127.0.0.1:5173"],
+        )
+        self.assertEqual(
+            settings.cors_allow_methods,
+            ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        )
+        self.assertEqual(
+            settings.cors_allow_headers,
+            ["Authorization", "Content-Type", "Accept"],
+        )
+
+    def test_cors_values_are_parsed_from_comma_separated_environment(self):
+        settings = build_settings(
+            CORS_ORIGINS=(
+                "https://m-entry-frontend.onrender.com/, "
+                "https://tickets.example.com,"
+                "https://m-entry-frontend.onrender.com"
+            ),
+            CORS_ALLOW_METHODS="get, post, GET, options",
+            CORS_ALLOW_HEADERS="Authorization, content-type, CONTENT-TYPE, X-Request-Id",
+        )
+
+        self.assertEqual(
+            settings.cors_origins,
+            [
+                "https://m-entry-frontend.onrender.com",
+                "https://tickets.example.com",
+            ],
+        )
+        self.assertEqual(
+            settings.cors_allow_methods, ["GET", "POST", "OPTIONS"]
+        )
+        self.assertEqual(
+            settings.cors_allow_headers,
+            ["Authorization", "content-type", "X-Request-Id"],
+        )
+
+    def test_wildcard_cors_origin_is_supported(self):
+        settings = build_settings(CORS_ORIGINS="*")
+        self.assertEqual(settings.cors_origins, ["*"])
+
+    def test_empty_cors_origins_are_rejected(self):
+        with self.assertRaises(ConfigurationError) as raised:
+            build_settings(CORS_ORIGINS=" , ")
+        self.assertIn("CORS_ORIGINS", str(raised.exception))
+
+    def test_invalid_cors_origins_are_rejected(self):
+        invalid_origins = (
+            "m-entry-frontend.onrender.com",
+            "ftp://example.com",
+            "https://user:password@example.com",
+            "https://example.com/api",
+            "https://example.com/?next=/",
+            "https://example.com/#section",
+        )
+        for origin in invalid_origins:
+            with self.subTest(origin=origin):
+                with self.assertRaises(ConfigurationError) as raised:
+                    build_settings(CORS_ORIGINS=origin)
+                self.assertIn("CORS_ORIGINS", str(raised.exception))
+                self.assertNotIn("password", str(raised.exception))
+
+    def test_invalid_cors_methods_or_headers_are_rejected(self):
+        with self.assertRaises(ConfigurationError) as raised:
+            build_settings(CORS_ALLOW_METHODS="GET, GET POST")
+        self.assertIn("CORS_ALLOW_METHODS", str(raised.exception))
+
+        with self.assertRaises(ConfigurationError) as raised:
+            build_settings(CORS_ALLOW_HEADERS="Authorization, Bad Header")
+        self.assertIn("CORS_ALLOW_HEADERS", str(raised.exception))
 
 
 class SecretKeyValidationTests(unittest.TestCase):
