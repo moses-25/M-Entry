@@ -18,6 +18,8 @@ const compose = readRepoFile('compose.yaml')
 const prodCompose = readRepoFile('docker-compose.prod.yml')
 const backendDockerfile = readRepoFile('server/Dockerfile')
 const dockerWorkflow = readRepoFile('.github/workflows/docker-publish.yml')
+const renderBlueprint = readRepoFile('render.yaml')
+const envExample = readClientFile('.env.example')
 
 test('production build bakes a public API base URL and excludes local env files', () => {
   assert.equal(DEFAULT_API_BASE_URL, '/api')
@@ -86,4 +88,33 @@ test('Docker workflow validates pull requests without publishing production imag
   assert.match(dockerWorkflow, /type=semver,pattern=v\{\{version\}\}/)
   assert.match(dockerWorkflow, /type=raw,value=latest,enable=\{\{is_default_branch\}\}/)
   assert.match(dockerWorkflow, /flavor: \|\s*\n\s*latest=false/)
+})
+
+test('Render Static Site blueprint builds the Vite client and serves SPA deep links', () => {
+  assert.match(renderBlueprint, /^\s*- type: web$/m)
+  assert.match(renderBlueprint, /^\s*name: m-entry-frontend$/m)
+  assert.match(renderBlueprint, /^\s*runtime: static$/m)
+  assert.match(renderBlueprint, /^\s*rootDir: client$/m)
+  assert.match(renderBlueprint, /^\s*buildCommand: npm ci && npm run build$/m)
+  assert.match(renderBlueprint, /^\s*staticPublishPath: \.\/dist$/m)
+  assert.match(
+    renderBlueprint,
+    /- type: rewrite\s*\n\s*source: \/\*\s*\n\s*destination: \/index\.html/,
+  )
+  assert.match(renderBlueprint, /- key: NODE_VERSION\s*\n\s*value: "22\.22\.0"/)
+})
+
+test('Render Static Site requires an explicit build-time API origin without hardcoding one', () => {
+  assert.match(
+    renderBlueprint,
+    /- key: VITE_API_BASE_URL\s*\n\s*sync: false/,
+  )
+  const renderBlueprintWithoutComments = renderBlueprint
+    .split('\n')
+    .filter((line) => !line.trimStart().startsWith('#'))
+    .join('\n')
+  assert.doesNotMatch(renderBlueprintWithoutComments, /VITE_API_BASE_URL\s*\n\s*value:/)
+  assert.doesNotMatch(renderBlueprintWithoutComments, /https?:\/\//)
+  assert.match(envExample, /^VITE_API_BASE_URL=\/api$/m)
+  assert.match(envExample, /Render Static Site/)
 })

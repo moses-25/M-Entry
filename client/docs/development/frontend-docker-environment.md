@@ -217,11 +217,11 @@ Docker checks above:
   set at build time to a reachable public FastAPI URL (or Vercel must provide a
   same-origin rewrite/proxy for `/api` to that backend). Docker-internal hostnames
   such as `http://api:8000` are invalid for browser requests.
-- For cross-origin API calls, FastAPI CORS support must be implemented and
-  configured for the deployed frontend origin. `server/.env.example` lists
-  `CORS_ORIGINS`, but `server/app/main.py` does not currently wire
-  `CORSMiddleware`, so cross-origin Vercel-to-API access is an unverified
-  backend dependency.
+- For cross-origin API calls, configure the backend `CORS_ORIGINS` setting with
+  the deployed frontend origin. FastAPI `CORSMiddleware` is wired in
+  `server/app/main.py`; the Render Static Site deployment path uses the same
+  cross-origin CORS configuration (`VITE_API_BASE_URL` points at the backend
+  origin, and `CORS_ORIGINS` must include the exact frontend origin).
 - `DEV_API_PROXY_TARGET`, `DEV_HMR_CLIENT_PORT`, and `FRONTEND_PORT` are
   Node-side development or Compose interpolation settings and have no effect on
   Vercel source builds.

@@ -40,6 +40,16 @@ In a Docker production build, `VITE_API_BASE_URL` is a build-time argument and t
 default `/api` keeps browser requests same-origin through the Nginx proxy. Do not
 set it to a Docker-internal service address such as `http://api:8000`.
 
+For a Render Static Site, set `VITE_API_BASE_URL` in the Render service environment
+to the public backend origin (for example,
+`https://<backend-service>.onrender.com`) before the build runs. The Static Site has
+no `/api` reverse proxy, and the FastAPI endpoints are at the backend root, so do
+not add `/api` to this URL. The value is embedded in the build output; changing it
+requires a redeploy. The repository-root `render.yaml` defines the static-site build,
+the `/*` → `/index.html` SPA rewrite, and the build-time environment variable.
+Because the Static Site and API use different origins, configure the backend
+`CORS_ORIGINS` setting with the exact frontend origin.
+
 ## Development proxy
 
 When running `npm run dev`, Vite proxies requests under `/api` to
