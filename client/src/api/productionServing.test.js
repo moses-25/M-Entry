@@ -109,12 +109,35 @@ function getMetaContent(metaTags, attribute, key) {
   return matches[0].content
 }
 
+function readJpegDimensions(buffer) {
+  assert.equal(buffer.readUInt16BE(0), 0xffd8)
+  let offset = 2
+  while (offset < buffer.length) {
+    assert.equal(buffer[offset], 0xff)
+    while (buffer[offset] === 0xff) offset += 1
+    const marker = buffer[offset]
+    offset += 1
+    if (marker === 0xd8 || marker === 0xd9) continue
+    const length = buffer.readUInt16BE(offset)
+    const isStartOfFrame =
+      marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)
+    if (isStartOfFrame) {
+      return {
+        height: buffer.readUInt16BE(offset + 3),
+        width: buffer.readUInt16BE(offset + 5),
+      }
+    }
+    offset += length
+  }
+  throw new Error('JPEG dimensions not found')
+}
+
 test('static HTML exposes canonical SEO and social sharing metadata for the production site', () => {
   const metaTags = readMetaTags(indexHtml)
   const siteUrl = 'https://m-entry-frontend.onrender.com'
   const description =
     'M-Entry makes event discovery, ticket booking and event attendance simple. Discover events, book tickets and enjoy seamless event experiences.'
-  const imageUrl = `${siteUrl}/M-Entry_%20Discover,%20Book,%20Attend.png`
+  const imageUrl = `${siteUrl}/m-entry-social-preview.jpg`
 
   const metaKeys = metaTags.flatMap((tag) => [
     tag.name ? `name:${tag.name}` : null,
@@ -139,22 +162,22 @@ test('static HTML exposes canonical SEO and social sharing metadata for the prod
   assert.equal(getMetaContent(metaTags, 'property', 'og:locale'), 'en_US')
   assert.equal(getMetaContent(metaTags, 'property', 'og:image'), imageUrl)
   assert.equal(getMetaContent(metaTags, 'property', 'og:image:secure_url'), imageUrl)
-  assert.equal(getMetaContent(metaTags, 'property', 'og:image:type'), 'image/png')
+  assert.equal(getMetaContent(metaTags, 'property', 'og:image:type'), 'image/jpeg')
   assert.ok(getMetaContent(metaTags, 'property', 'og:image:alt').length > 0)
 
   const imagePath = decodeURIComponent(new URL(imageUrl).pathname).replace(/^\//, '')
-  assert.equal(imagePath, 'M-Entry_ Discover, Book, Attend.png')
+  assert.equal(imagePath, 'm-entry-social-preview.jpg')
   const imageBuffer = readClientBuffer(`public/${imagePath}`)
-  assert.equal(imageBuffer.subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
-  assert.equal(imageBuffer.subarray(12, 16).toString('ascii'), 'IHDR')
+  const imageDimensions = readJpegDimensions(imageBuffer)
   assert.equal(
     getMetaContent(metaTags, 'property', 'og:image:width'),
-    String(imageBuffer.readUInt32BE(16)),
+    String(imageDimensions.width),
   )
   assert.equal(
     getMetaContent(metaTags, 'property', 'og:image:height'),
-    String(imageBuffer.readUInt32BE(20)),
+    String(imageDimensions.height),
   )
+  assert.ok(imageBuffer.length < 300 * 1024, 'Social preview image should stay under 300 KB')
 
   assert.equal(getMetaContent(metaTags, 'name', 'twitter:card'), 'summary_large_image')
   assert.equal(getMetaContent(metaTags, 'name', 'twitter:title'), title)
