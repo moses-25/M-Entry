@@ -48,7 +48,7 @@ Important scope notes:
 - **Redis and Celery are not implemented.** `server/requirements.txt` has no Redis or Celery packages, `compose.yaml` has no Redis or Celery services, and no application code uses them. The Redis/Celery variables in `server/.env.example` are reserved template settings.
 - **Resend, Twilio, and mail/SMS delivery are not implemented.** Their variables are reserved template settings.
 - **Authentication is not implemented.** `passlib`, `argon2-cffi`, `PyJWT`, and `email-validator` appear in `requirements.txt`, but there is no registration, login, password hashing, JWT, cookie, session, or authorization code in `server/app`.
-- **CORS middleware is not wired.** `CORS_*` variables exist in `server/.env.example`, but `server/app/main.py` does not add `CORSMiddleware`.
+- **CORS middleware is implemented.** `server/app/main.py` adds `CORSMiddleware` configured by `CORS_ORIGINS`, `CORS_ALLOW_METHODS`, and `CORS_ALLOW_HEADERS`; `allow_credentials` is disabled. Production frontend origins must be configured explicitly.
 - **Supabase PostgreSQL is supported as a database URL choice** through `DATABASE_SOURCE=supabase` and `SUPABASE_DATABASE_URL` using the same async SQLAlchemy/asyncpg stack. There is no Supabase SDK or separate Supabase integration code.
 - **No backend linter or formatter is configured.** CI runs the `unittest` suite only; there is no Ruff, Flake8, Black, Mypy, or project lint script in the repository.
 
@@ -120,7 +120,7 @@ For local development against PostgreSQL, set at minimum:
 - `SECRET_KEY=<generated value>`
 - `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_DB` if using the Compose PostgreSQL service
 
-The active database URL must use the exact `postgresql+asyncpg://` scheme. The Compose-local PostgreSQL container's password must contain only URL-unreserved characters (`A-Z`, `a-z`, `0-9`, `-`, `.`, `_`, `~`) because Compose inserts it into the container `DATABASE_URL` without URL encoding. See [Backend Environment Configuration](../docs/development/environment-configuration.md) for the complete validation rules and Supabase connection guidance.
+The active database URL may use `postgresql+asyncpg://`, `postgresql://`, or `postgres://`; Render-style `postgresql://` URLs are normalized to `postgresql+asyncpg://` for SQLAlchemy/asyncpg. The Compose-local PostgreSQL container's password must contain only URL-unreserved characters (`A-Z`, `a-z`, `0-9`, `-`, `.`, `_`, `~`) because Compose inserts it into the container `DATABASE_URL` without URL encoding. See [Backend Environment Configuration](../docs/development/environment-configuration.md) for the complete validation rules and Supabase connection guidance.
 
 ### 5. Prepare a local PostgreSQL database and run migrations
 
@@ -374,7 +374,7 @@ Configuration is centralized in `server/app/core/config.py` through the Pydantic
 - `local` (default): `DATABASE_URL` is required and active.
 - `supabase`: `SUPABASE_DATABASE_URL` is required and becomes the active `database_url`; `DATABASE_URL` is ignored by the application even if present.
 
-Both values are stored as `SecretStr`. The active URL must use `postgresql+asyncpg://`, include a host and a single database path segment, have no fragment, and pass host/port validation. For Supabase, use the database connection string, convert `postgresql://` to `postgresql+asyncpg://`, use the database password rather than an API/service-role key, and use `?ssl=require` unless equivalent TLS settings are supplied. Prefer the session pooler or direct connection for SQLAlchemy async; the transaction pooler on port `6543` requires disabling asyncpg prepared-statement caching and is not the default recommendation.
+Both values are stored as `SecretStr`. The active URL may use `postgresql+asyncpg://`, `postgresql://`, or `postgres://` (Render-style URLs are normalized to `postgresql+asyncpg://`), include a host and a single database path segment, have no fragment, and pass host/port validation. Query parameter `sslmode` is normalized to asyncpg's `ssl` parameter, so Render URLs with `?sslmode=require` work. For Supabase, use the database connection string, use the database password rather than an API/service-role key, and use `?ssl=require` or `?sslmode=require` unless equivalent TLS settings are supplied. Prefer the session pooler or direct connection for SQLAlchemy async; the transaction pooler on port `6543` requires disabling asyncpg prepared-statement caching and is not the default recommendation.
 
 `server/.env` is resolved relative to `config.py`, so it loads correctly whether commands run from `server/` or the repository root. In production, provide configuration through deployment environment variables, set `ENVIRONMENT=production` and `DEBUG=false`, use a strong non-placeholder `SECRET_KEY`, and use a hosted production database rather than the local Compose service.
 
@@ -491,7 +491,7 @@ When the frontend uses `VITE_API_BASE_URL=/api`, its dev/Nginx proxy strips `/ap
 
 ### Planned functionality not implemented
 
-There are no FastAPI endpoints for authentication/session, organizations, events, ticket tiers, public event discovery, checkout/payment, orders, tickets, or check-in. There are no response schemas for those workflows, no API routers mounted (`server/app/api/` is empty), no service implementations (`server/app/services/` is empty), and no CORS/payment/email/SMS/Redis/Celery integration. The frontend uses clearly labelled in-memory mock services for these workflows. Proposed contracts and gaps are recorded under `docs/development/pending-*/README.md` and summarized in [FastAPI Integration Status](../docs/development/fastapi-integration-status.md).
+There are no FastAPI endpoints for authentication/session, organizations, events, ticket tiers, public event discovery, checkout/payment, orders, tickets, or check-in. There are no response schemas for those workflows, no API routers mounted (`server/app/api/` is empty), no service implementations (`server/app/services/` is empty), and no payment/email/SMS/Redis/Celery integration. CORS middleware is implemented for the existing root endpoints; it does not add business APIs. The frontend uses clearly labelled in-memory mock services for these workflows. Proposed contracts and gaps are recorded under `docs/development/pending-*/README.md` and summarized in [FastAPI Integration Status](../docs/development/fastapi-integration-status.md).
 
 ## Backend Architecture
 
@@ -571,8 +571,8 @@ The template is `server/.env.example`. Copy it to `server/.env` for local use an
 | `DB_DIALECT` | Template database dialect hint | No | Example `postgresql`; not read by application code. The active URL scheme enforces PostgreSQL asyncpg. |
 | `DB_DRIVER` | Template database driver hint | No | Example `asyncpg`; not read by application code. |
 | `DATABASE_SOURCE` | Selects active database URL source | No | Code default `local`; allowed: `local` or `supabase`. |
-| `DATABASE_URL` | Active PostgreSQL URL when `DATABASE_SOURCE=local`; host-side URL for local development | Yes when `DATABASE_SOURCE=local` | No code default; must be `postgresql+asyncpg://...` and pass URL validation. Example includes `CHANGE_ME...`. Stored as `SecretStr`. |
-| `SUPABASE_DATABASE_URL` | Active PostgreSQL URL when `DATABASE_SOURCE=supabase` | Yes when `DATABASE_SOURCE=supabase` | No code default; must use `postgresql+asyncpg://` (prefer `?ssl=require`). Stored as `SecretStr`. |
+| `DATABASE_URL` | Active PostgreSQL URL when `DATABASE_SOURCE=local`; host-side URL for local development, or Render PostgreSQL URL in deployment | Yes when `DATABASE_SOURCE=local` | No code default; accepts `postgresql+asyncpg://`, `postgresql://`, or `postgres://` (normalized to `postgresql+asyncpg://`) and adapts `?sslmode=require` to asyncpg's `?ssl=require`. Example includes `CHANGE_ME...`. Stored as `SecretStr`. |
+| `SUPABASE_DATABASE_URL` | Active PostgreSQL URL when `DATABASE_SOURCE=supabase` | Yes when `DATABASE_SOURCE=supabase` | No code default; accepts `postgresql+asyncpg://` or `postgresql://` (prefer `?ssl=require` or `?sslmode=require`). Stored as `SecretStr`. |
 | `DB_POOL_SIZE` | SQLAlchemy async engine pool size | No | Code and Compose default `5`; must be greater than `0`. |
 | `DB_MAX_OVERFLOW` | Maximum pool overflow connections | No | Code and Compose default `10`; must be greater than or equal to `0`. |
 | `DB_POOL_TIMEOUT` | Pool connection wait timeout in seconds | No | Code and Compose default `30`; must be a finite number greater than `0`. |
@@ -591,7 +591,7 @@ The template is `server/.env.example`. Copy it to `server/.env` for local use an
 | `PGADMIN_CONTAINER_PORT` | Internal pgAdmin container port | No | Compose default `80`. |
 | `PGADMIN_DATA_VOLUME` | Named Docker volume for pgAdmin settings | No | Compose default `m_entry_pgadmin_data`. |
 
-### Security and reserved authentication/CORS settings
+### Security, CORS, and reserved authentication settings
 
 | Variable | Purpose | Required | Default / development behavior |
 | --- | --- | --- | --- |
@@ -600,9 +600,9 @@ The template is `server/.env.example`. Copy it to `server/.env` for local use an
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | Planned access-token lifetime | No | Template value `30`; not read by current code; auth is not implemented. |
 | `REFRESH_TOKEN_EXPIRE_DAYS` | Planned refresh-token lifetime | No | Template value `7`; not read by current code; auth is not implemented. |
 | `PASSWORD_HASH_ALGORITHM` | Planned password hashing algorithm | No | Template value `bcrypt`; not read by current code; password hashing is not implemented. |
-| `CORS_ORIGINS` | Planned allowed browser origins | No | Template example for local frontend origins; not wired because `CORSMiddleware` is not configured. |
-| `CORS_ALLOW_METHODS` | Planned allowed CORS methods | No | Template example; not wired. |
-| `CORS_ALLOW_HEADERS` | Planned allowed CORS headers | No | Template example; not wired. |
+| `CORS_ORIGINS` | Browser origins allowed by `CORSMiddleware` | No | Comma-separated list; defaults to `http://localhost:5173,http://127.0.0.1:5173`. Must contain valid HTTP(S) origins without paths/credentials; wildcard `*` is accepted but explicit origins are recommended. Production Static Site deployments must add the frontend origin. |
+| `CORS_ALLOW_METHODS` | HTTP methods allowed by `CORSMiddleware` | No | Comma-separated; defaults to `GET,POST,PUT,PATCH,DELETE,OPTIONS`. |
+| `CORS_ALLOW_HEADERS` | Request headers allowed by `CORSMiddleware` | No | Comma-separated; defaults to `Authorization,Content-Type,Accept`. |
 
 ### Reserved Redis, Celery, email, SMS, and URL settings
 
@@ -659,7 +659,7 @@ The backend and frontend are separate applications in the same repository. Backe
 
 - Check API readiness with `curl -i http://127.0.0.1:8000/ready`. HTTP `503` means the API process is running but the database check failed; `/health` may still return `200`.
 - Confirm `DATABASE_SOURCE` selects the intended database (`local` uses `DATABASE_URL`; `supabase` uses `SUPABASE_DATABASE_URL`).
-- Verify the active URL uses the exact `postgresql+asyncpg://` scheme, has a host and single database path, and has no fragment or trailing colon/empty port.
+- Verify the active URL uses `postgresql+asyncpg://`, `postgresql://`, or `postgres://` (normalized automatically), has a host and single database path, and has no fragment or trailing colon/empty port. Use `?ssl=require` or `?sslmode=require` when TLS is required for an external database URL.
 - In Docker, the API container must use hostname `postgres`; host-side tools and Alembic must use `127.0.0.1:${POSTGRES_PORT}`. Do not use `localhost` inside the API container.
 - For Compose-local PostgreSQL, confirm `POSTGRES_PASSWORD` contains only URL-unreserved characters; otherwise the container `DATABASE_URL` is invalid.
 - Check PostgreSQL health and logs:
@@ -696,7 +696,7 @@ The backend and frontend are separate applications in the same repository. Backe
 ### Missing environment variables and API startup failures
 
 - `ConfigurationError` at startup means settings validation failed. Read the API logs; messages identify the offending variable without printing secret values.
-- Common causes: `SECRET_KEY` shorter than 32 UTF-8 bytes or containing leading/trailing whitespace; `DATABASE_URL` not using `postgresql+asyncpg://`; missing `SUPABASE_DATABASE_URL` when `DATABASE_SOURCE=supabase`; `DEBUG=true` with `ENVIRONMENT=staging` or `production`; placeholder credentials in production; invalid pool settings.
+- Common causes: `SECRET_KEY` shorter than 32 UTF-8 bytes or containing leading/trailing whitespace; `DATABASE_URL` using an unsupported scheme (use `postgresql+asyncpg://`, `postgresql://`, or `postgres://`); missing `SUPABASE_DATABASE_URL` when `DATABASE_SOURCE=supabase`; `DEBUG=true` with `ENVIRONMENT=staging` or `production`; placeholder credentials in production; invalid `CORS_ORIGINS`/methods/headers; invalid pool settings.
 - Generate a valid secret with `python -c "import secrets; print(secrets.token_urlsafe(32))"` and place it in `server/.env` (or the deployment environment).
 - Remember precedence: process environment overrides `server/.env`, which overrides code defaults. Exporting stale variables in your shell can override the file you edited.
 
@@ -709,7 +709,9 @@ The backend and frontend are separate applications in the same repository. Backe
 
 ### CORS issues
 
-- Cross-origin browser calls from a separately hosted frontend are not supported by current application code because `CORSMiddleware` is not configured. The default frontend `/api` proxy keeps local requests same-origin, so no CORS change is needed for the documented local Docker setup. Wiring CORS requires a backend code change and is outside the current implementation.
+- Local Vite/Nginx `/api` proxying is same-origin and needs no CORS configuration beyond the defaults. A separately hosted frontend (for example a Render Static Site) calls the backend cross-origin and requires its exact origin in `CORS_ORIGINS` on the backend.
+- `CORS_ORIGINS` values are comma-separated HTTP(S) origins without trailing slashes, paths, or credentials. Include every origin users open in the browser (for example a custom frontend domain) and restart/redeploy the backend after changing them.
+- Preflight OPTIONS responses return `access-control-allow-origin` only for configured origins; `allow_credentials` is disabled. See [Manual Render Backend Deployment](../docs/deployment/render-backend-manual.md) for the deployment check commands.
 
 ## Additional Documentation
 
@@ -717,6 +719,7 @@ The backend and frontend are separate applications in the same repository. Backe
 - [Frontend Developer Guide](../client/README.md)
 - [Backend Environment Configuration](../docs/development/environment-configuration.md)
 - [DevOps: Docker Image Publishing and Production Deployment](../docs/DEVOPS.md)
+- [Manual Render Backend Deployment](../docs/deployment/render-backend-manual.md)
 - [Docker Development Environment](../docs/development/docker-development.md)
 - [FastAPI Integration Status](../docs/development/fastapi-integration-status.md)
 - [User and Organization Database Schema](../docs/architecture/user-organization-database-schema.md)

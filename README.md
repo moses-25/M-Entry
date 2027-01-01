@@ -175,6 +175,8 @@ For production, published frontend and backend images from GHCR are run with `do
 ## Additional Documentation
 
 - [DevOps: Docker Image Publishing and Production Deployment](docs/DEVOPS.md)
+- [Manual Render Backend Deployment](docs/deployment/render-backend-manual.md)
+- [Manual Render Frontend Deployment](docs/deployment/render-frontend-manual.md)
 - [FastAPI Integration Status](docs/development/fastapi-integration-status.md)
 - [Docker Development Environment](docs/development/docker-development.md)
 - [Backend Environment Configuration](docs/development/environment-configuration.md)

@@ -20,6 +20,9 @@ CONFIG_ENV_VARS = (
     "DB_MAX_OVERFLOW",
     "DB_POOL_TIMEOUT",
     "DB_POOL_RECYCLE",
+    "CORS_ORIGINS",
+    "CORS_ALLOW_METHODS",
+    "CORS_ALLOW_HEADERS",
 )
 
 LOCAL_DATABASE_URL = (
@@ -132,6 +135,19 @@ class ConnectivityCheckTests(unittest.IsolatedAsyncioTestCase):
         connection.execute.assert_not_awaited()
         connection.__aexit__.assert_not_awaited()
 
+    async def test_connection_refused_returns_false(self):
+        connection = make_connection()
+        connection.__aenter__ = AsyncMock(
+            side_effect=ConnectionRefusedError("connection refused")
+        )
+        engine = make_engine(connection)
+
+        with patch.object(_connectivity_module, "engine", engine):
+            ready = await _connectivity_module.check_database_connectivity()
+
+        self.assertFalse(ready)
+        connection.execute.assert_not_awaited()
+
     async def test_unexpected_result_returns_false(self):
         connection = make_connection(result=0)
         engine = make_engine(connection)
@@ -198,6 +214,25 @@ class ReadinessEndpointTests(unittest.TestCase):
         self.assertNotIn("OperationalError", response.text)
         self.assertNotIn("postgresql+asyncpg", response.text)
         self.assertNotIn("SELECT 1", response.text)
+
+    def test_ready_returns_503_when_database_connection_is_refused(self):
+        connection = make_connection()
+        connection.__aenter__ = AsyncMock(
+            side_effect=ConnectionRefusedError("connection refused")
+        )
+        engine = make_engine(connection)
+
+        with patch.object(_connectivity_module, "engine", engine):
+            with TestClient(_main_module.app) as client:
+                response = client.get("/ready")
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(
+            response.json(),
+            {"status": "not_ready", "database": "unavailable"},
+        )
+        self.assertNotIn("ConnectionRefusedError", response.text)
+        self.assertNotIn("connection refused", response.text)
 
     def test_health_does_not_call_database_check(self):
         check = AsyncMock(

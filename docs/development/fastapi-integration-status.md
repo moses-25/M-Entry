@@ -30,7 +30,10 @@ documented runtime fields and treats unexpected payloads as contract errors.
 configuration forward to the API's root routes.
 
 - The integration does not send credentials, tokens, or custom authorization
-  headers because no authentication transport contract exists.
+  headers because no authentication transport contract exists. When the frontend
+  is served from a different origin (for example a Render Static Site using
+  `VITE_API_BASE_URL`), the backend `CORS_ORIGINS` setting must include that exact
+  frontend origin so the browser can read the responses.
 - A `200` health response must contain `status: "healthy"`; a `200` readiness
   response must contain `status: "ready"` and `database: "ok"`.
 - The documented readiness `503` payload with `status: "not_ready"` and
