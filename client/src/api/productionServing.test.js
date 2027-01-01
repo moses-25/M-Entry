@@ -7,6 +7,10 @@ function readClientFile(relativePath) {
   return readFileSync(new URL(`../../${relativePath}`, import.meta.url), 'utf8')
 }
 
+function readClientBuffer(relativePath) {
+  return readFileSync(new URL(`../../${relativePath}`, import.meta.url))
+}
+
 function readRepoFile(relativePath) {
   return readFileSync(new URL(`../../../${relativePath}`, import.meta.url), 'utf8')
 }
@@ -20,6 +24,7 @@ const backendDockerfile = readRepoFile('server/Dockerfile')
 const dockerWorkflow = readRepoFile('.github/workflows/docker-publish.yml')
 const renderBlueprint = readRepoFile('render.yaml')
 const envExample = readClientFile('.env.example')
+const indexHtml = readClientFile('index.html')
 
 test('production build bakes a public API base URL and excludes local env files', () => {
   assert.equal(DEFAULT_API_BASE_URL, '/api')
@@ -117,4 +122,79 @@ test('Render Static Site requires an explicit build-time API origin without hard
   assert.doesNotMatch(renderBlueprintWithoutComments, /https?:\/\//)
   assert.match(envExample, /^VITE_API_BASE_URL=\/api$/m)
   assert.match(envExample, /Render Static Site/)
+})
+
+function readMetaTags(html) {
+  return [...html.matchAll(/<meta\b([^>]*)>/g)].map(([, attributes]) => {
+    const tag = {}
+    for (const [, key, value] of attributes.matchAll(/([\w:-]+)\s*=\s*"([^"]*)"/g)) {
+      tag[key] = value
+    }
+    return tag
+  })
+}
+
+function getMetaContent(metaTags, attribute, key) {
+  const matches = metaTags.filter((tag) => tag[attribute] === key)
+  assert.equal(matches.length, 1, `Expected exactly one meta ${attribute}="${key}"`)
+  return matches[0].content
+}
+
+test('static HTML exposes canonical SEO and social sharing metadata for the production site', () => {
+  const metaTags = readMetaTags(indexHtml)
+  const siteUrl = 'https://m-entry-frontend.onrender.com'
+  const description =
+    'M-Entry makes event discovery, ticket booking and event attendance simple. Discover events, book tickets and enjoy seamless event experiences.'
+  const imageUrl = `${siteUrl}/M-Entry_%20Discover,%20Book,%20Attend.png`
+
+  const metaKeys = metaTags.flatMap((tag) => [
+    tag.name ? `name:${tag.name}` : null,
+    tag.property ? `property:${tag.property}` : null,
+  ]).filter(Boolean)
+  assert.equal(new Set(metaKeys).size, metaKeys.length, 'Duplicate meta tags found')
+
+  const title = indexHtml.match(/<title>([^<]+)<\/title>/)?.[1]
+  assert.ok(title)
+  assert.match(title, /M-Entry/)
+  const canonicalHref = indexHtml.match(/<link\s+rel="canonical"\s+href="([^"]+)"\s*\/?>/)?.[1]
+  assert.equal(canonicalHref, `${siteUrl}/`)
+
+  assert.equal(getMetaContent(metaTags, 'name', 'description'), description)
+  assert.equal(getMetaContent(metaTags, 'name', 'robots'), 'index, follow')
+
+  assert.equal(getMetaContent(metaTags, 'property', 'og:type'), 'website')
+  assert.equal(getMetaContent(metaTags, 'property', 'og:site_name'), 'M-Entry')
+  assert.equal(getMetaContent(metaTags, 'property', 'og:title'), title)
+  assert.equal(getMetaContent(metaTags, 'property', 'og:description'), description)
+  assert.equal(getMetaContent(metaTags, 'property', 'og:url'), `${siteUrl}/`)
+  assert.equal(getMetaContent(metaTags, 'property', 'og:locale'), 'en_US')
+  assert.equal(getMetaContent(metaTags, 'property', 'og:image'), imageUrl)
+  assert.equal(getMetaContent(metaTags, 'property', 'og:image:secure_url'), imageUrl)
+  assert.equal(getMetaContent(metaTags, 'property', 'og:image:type'), 'image/png')
+  assert.ok(getMetaContent(metaTags, 'property', 'og:image:alt').length > 0)
+
+  const imagePath = decodeURIComponent(new URL(imageUrl).pathname).replace(/^\//, '')
+  assert.equal(imagePath, 'M-Entry_ Discover, Book, Attend.png')
+  const imageBuffer = readClientBuffer(`public/${imagePath}`)
+  assert.equal(imageBuffer.subarray(0, 8).toString('hex'), '89504e470d0a1a0a')
+  assert.equal(imageBuffer.subarray(12, 16).toString('ascii'), 'IHDR')
+  assert.equal(
+    getMetaContent(metaTags, 'property', 'og:image:width'),
+    String(imageBuffer.readUInt32BE(16)),
+  )
+  assert.equal(
+    getMetaContent(metaTags, 'property', 'og:image:height'),
+    String(imageBuffer.readUInt32BE(20)),
+  )
+
+  assert.equal(getMetaContent(metaTags, 'name', 'twitter:card'), 'summary_large_image')
+  assert.equal(getMetaContent(metaTags, 'name', 'twitter:title'), title)
+  assert.equal(getMetaContent(metaTags, 'name', 'twitter:description'), description)
+  assert.equal(getMetaContent(metaTags, 'name', 'twitter:image'), imageUrl)
+  assert.equal(
+    getMetaContent(metaTags, 'name', 'twitter:image:alt'),
+    getMetaContent(metaTags, 'property', 'og:image:alt'),
+  )
+
+  assert.doesNotMatch(indexHtml, /localhost|127\.0\.0\.1/)
 })
