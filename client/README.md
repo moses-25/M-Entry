@@ -178,7 +178,32 @@ By default, `VITE_API_BASE_URL=/api`, so browser code requests a same-origin pat
 
 The current FastAPI application exposes routes at the backend root (`/`, `/health`, `/ready`). The frontend currently consumes only `/health` and `/ready` through the dashboard backend status card; all other workflows use mock services. The API client intentionally does not attach tokens, store sessions, retry requests, or implement offline scanning.
 
-If you run the API locally on port `8000`, the default Vite proxy works without any frontend environment override. If you set an absolute cross-origin `VITE_API_BASE_URL`, the backend must provide CORS support; the current FastAPI application does not wire `CORSMiddleware`.
+If you run the API locally on port `8000`, the default Vite proxy works without any frontend environment override. If you set an absolute cross-origin `VITE_API_BASE_URL`, configure the backend `CORS_ORIGINS` setting with that frontend origin; the FastAPI application wires `CORSMiddleware` for explicitly configured origins.
+
+## Deploying to Render Static Site
+
+The repository-root `render.yaml` defines a Render Static Site named `m-entry-frontend`. The equivalent Render Dashboard settings are:
+
+| Setting | Value |
+| --- | --- |
+| Root Directory | `client` |
+| Runtime | Static Site |
+| Build Command | `npm ci && npm run build` |
+| Publish Directory | `dist` |
+| Node Version | `22.22.0` (set via `NODE_VERSION`) |
+| Rewrite Rule | `/*` → `/index.html` (Rewrite) |
+
+`VITE_API_BASE_URL` is a **build-time** setting. Set it in the Render Static Site environment to the public backend origin, without a trailing slash or `/api` path:
+
+```text
+VITE_API_BASE_URL=https://<backend-service>.onrender.com
+```
+
+The FastAPI service exposes `/health` and `/ready` at its root, so the frontend appends those paths directly to `VITE_API_BASE_URL`. Do not use the default `/api` value on a Render Static Site: the site has no `/api` reverse proxy, and the catch-all SPA rewrite would return `index.html` for API requests. Changing `VITE_API_BASE_URL` requires a redeploy so the new value is embedded in the bundle.
+
+The `/*` rewrite handles React Router deep links while Render continues to serve existing files (including hashed `/assets/*` files) directly. The rewrite applies only to the Render Static Site; local Vite development keeps its `/api` proxy, and the Docker/Nginx frontend keeps its same-origin `/api` proxy.
+
+Cross-origin browser requests from the Static Site to the Render API require backend CORS support. Configure the backend `CORS_ORIGINS` setting with the exact Static Site origin; the FastAPI application wires `CORSMiddleware` for explicitly configured origins without allowing credentials. The frontend retains its existing boundary: only the dashboard health/readiness card calls the live backend, while all other workflows remain clearly labelled in-memory mock services. See the repository-root `render.yaml` and [Frontend Environment Configuration](docs/development/frontend-environment-configuration.md) for details.
 
 ## Running With Docker
 
@@ -491,7 +516,7 @@ Commands must be run in the repository/directory indicated: npm scripts live in 
 - Local: verify the API is reachable at `http://127.0.0.1:8000/health`. Override the target with `DEV_API_PROXY_TARGET` if the API uses a different host/port.
 - Docker: `DEV_API_PROXY_TARGET` is set to `http://api:8000`; confirm the `api` service is running and healthy. The frontend waits for the API health check before starting.
 - The proxy strips `/api`: `/api/health` maps to the backend `/health`. Do not set `VITE_API_BASE_URL` to `http://api:8000` (Docker-internal) because browser code cannot resolve it.
-- If you use an absolute cross-origin API URL, CORS must be enabled on the backend; current FastAPI code does not wire CORS middleware.
+- If you use an absolute cross-origin API URL, configure the backend `CORS_ORIGINS` setting with that exact frontend origin; the FastAPI backend wires `CORSMiddleware` for explicitly configured origins.
 
 ### Database or API availability issues
 

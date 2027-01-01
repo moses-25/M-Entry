@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: m-entry-frontend
+    runtime: static
+    rootDir: client
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    envVars:
+      # Match the local .nvmrc and frontend CI Node.js major version.
+      - key: NODE_VERSION
+        value: "22.22.0"
+      # Set to the public backend origin in the Render Dashboard during
+      # Blueprint setup (for example, https://<backend-service>.onrender.com).
+      # Do not append /api: the FastAPI endpoints live at the backend root.
+      - key: VITE_API_BASE_URL
+        sync: false
+    routes:
+      # React Router deep links are served by the SPA shell.
+      - type: rewrite
+        source: /*
+        destination: /index.html
